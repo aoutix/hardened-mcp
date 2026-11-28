@@ -28,7 +28,7 @@ than a contractual SLA, and if a reply is slow it is slowness, not a decision.
 
 ## What is in scope
 
-The published packages: `hmcp-gateway`, `hmcp`, `hmcp-core`, `hmcp-scanner`,
+The published packages: `hardened-mcp`, `hmcp-gateway`, `hmcp-core`, `hmcp-scanner`,
 `hmcp-web`. Anything that lets a caller reach past what a policy permits is
 in scope, and so is anything that makes the audit log wrong. Particularly:
 

@@ -77,11 +77,11 @@ checkout of this repository:
 
 ```bash
 npm install && npm run build
-npx hmcp
+npx hardened-mcp
 ```
 
-That opens the console in your browser, already signed in, on a short guide. Once the `hmcp`
-package is published, `npx hmcp` on its own downloads it and does the same, with no checkout.
+That opens the console in your browser, already signed in, on a short guide. Once the `hardened-mcp`
+package is published, `npx hardened-mcp` on its own downloads it and does the same, with no checkout.
 
 You don't need to know your way around a terminal for the rest. There's one exception: servers
 written in Python (Fetch, Git, Time, Postgres and others) need a small program called uv. If it's
@@ -138,8 +138,8 @@ npm run build
 npm test
 ```
 
-Every command below is run from the repository root. `npm install` links the three commands —
-`hmcp-gateway`, `hmcp` and `hmcp-web` — into `node_modules/.bin`, so `npx <command>` runs this
+Every command below is run from the repository root. `npm install` links the commands —
+`hardened-mcp` (also installed as `hmcp`), `hmcp-gateway` and `hmcp-web` — into `node_modules/.bin`, so `npx <command>` runs this
 build rather than fetching anything.
 
 Node 22.19 or newer. The approval store uses the built-in `node:sqlite`, which landed in 22.5, and
@@ -180,7 +180,7 @@ In observe mode every call runs exactly as it did before, and each is recorded w
 
 ```bash
 npx hmcp-gateway status -c .hmcp/gateway.yaml    # which mode, what is wrapped, what is waiting
-npx hmcp audit tail                              # each call, and what policy would have done
+npx hardened-mcp audit tail                              # each call, and what policy would have done
 npx hmcp-gateway suggest -c .hmcp/gateway.yaml   # what enforcing would change, and rules that fit
 ```
 
@@ -219,7 +219,7 @@ What `adopt` prints before it changes anything is the part worth reading:
 - **how every tool would be classified**, and from what — a policy rule, an MCP annotation, or the
   shape of its name
 - **which tools nothing could classify.** Under enforcement each call to one asks you, and the
-  answer can settle it for good: `npx hmcp approve <id> --classify read` (or `write`, or
+  answer can settle it for good: `npx hardened-mcp approve <id> --classify read` (or `write`, or
   `destructive`) releases the call and records what the tool is, after which a read runs unasked
   and anything else keeps asking as writes do. `--on-unclassified deny` refuses them outright
   instead
@@ -395,13 +395,13 @@ unless you said it could.
 ## Reviewing and auditing
 
 ```bash
-npx hmcp pending                 # calls waiting for a human, with arguments redacted
-npx hmcp approve apr_a1b2c3d4    # bound to those exact arguments, single-use
-npx hmcp approve apr_a1b2c3d4 --classify read   # and say what an unclassified tool does
-npx hmcp deny apr_a1b2c3d4
-npx hmcp audit tail --denied     # what was refused, held for approval, or failed, and by which rule
-npx hmcp audit verify            # hash chain: an edited, reordered or mid-log removed record
-npx hmcp policy examples/gateway/policy.yaml   # effective settings, defaults included
+npx hardened-mcp pending                 # calls waiting for a human, with arguments redacted
+npx hardened-mcp approve apr_a1b2c3d4    # bound to those exact arguments, single-use
+npx hardened-mcp approve apr_a1b2c3d4 --classify read   # and say what an unclassified tool does
+npx hardened-mcp deny apr_a1b2c3d4
+npx hardened-mcp audit tail --denied     # what was refused, held for approval, or failed, and by which rule
+npx hardened-mcp audit verify            # hash chain: an edited, reordered or mid-log removed record
+npx hardened-mcp policy examples/gateway/policy.yaml   # effective settings, defaults included
 ```
 
 An agent that retries a held call is given the same request id back rather than a second entry in
@@ -426,7 +426,7 @@ is withheld until a person accepts the change, and it stays withheld across rest
 ## The console
 
 ```bash
-npx hmcp                     # opens the console; on first run, on the getting-started guide
+npx hardened-mcp                     # opens the console; on first run, on the getting-started guide
 npx hmcp-web                 # the console on its own: prints a URL carrying its access token
 ```
 

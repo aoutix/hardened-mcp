@@ -2,7 +2,7 @@
 
 The [hardened-mcp](https://github.com/aoutix/hardened-mcp) review console.
 
-Most people start it with [`npx hmcp`](https://www.npmjs.com/package/hmcp),
+Most people start it with [`npx hardened-mcp`](https://www.npmjs.com/package/hardened-mcp),
 which opens this console on a getting-started guide. To run the console on its
 own:
 

@@ -31,7 +31,7 @@ every decision. See the README for what it enforces, and
 
 **Setting it up from the console, without learning the config files**
 
-Run `npx hmcp`. It opens the console in your browser, already signed in, on a
+Run `npx hardened-mcp`. It opens the console in your browser, already signed in, on a
 getting-started guide. Everything below happens in the browser.
 
 - **A getting-started guide** in seven steps: Welcome, Check your computer, Add
@@ -88,7 +88,7 @@ security and release review before this release. What that changed:
   server removes the ready-made rules written for it.
 - A toolbox with `policy_overrides: false` cannot be loosened from the console.
 - An app's entry names a Node.js path that survives a Homebrew upgrade.
-- Releasing: the packages publish in dependency order (`hmcp` last, after
+- Releasing: the packages publish in dependency order (`hardened-mcp` last, after
   `hmcp-web`), the tarballs no longer carry test fixtures or source maps
   without their sources, and the console's web page ships the licences of the
   fonts and of React, which it bundles.

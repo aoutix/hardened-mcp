@@ -5,7 +5,7 @@
  * It is this file, and not dist/cli.js, because npm links a command when it
  * installs and only if the file is already there. dist/ does not exist in a
  * fresh clone until the build has run, so pointing the command at it meant the
- * command was never linked, and `npx hmcp` went looking on the registry.
+ * command was never linked, and `npx hardened-mcp` went looking on the registry.
  */
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";

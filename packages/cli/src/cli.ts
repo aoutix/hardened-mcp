@@ -28,7 +28,7 @@ import { GrantCommandError, describeGrant, listGrants, parseDuration, rememberOn
 const program = new Command();
 
 program
-  .name("hmcp")
+  .name("hardened-mcp")
   .description("Start the hardened-mcp console (the default, with its setup guide), review approvals and verify the audit trail.")
   .version(VERSION);
 

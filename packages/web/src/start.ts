@@ -115,7 +115,7 @@ function portError(port: number, err: NodeJS.ErrnoException, tried: number): Sta
     return new StartError(
       tried > 1
         ? `ports ${port} to ${port + tried - 1} are all in use, so the console did not start.\n` +
-            `Close whatever is using them, or pick another port:\n  hmcp start --port ${port + tried}`
+            `Close whatever is using them, or pick another port:\n  npx hardened-mcp start --port ${port + tried}`
         : `port ${port} is already in use, so the console did not start.\n` +
             `Something else is on it -- another console, or \`npm run demo\`. Pick another:\n  hmcp-web --port ${port + 1}`
     );

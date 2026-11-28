@@ -72,7 +72,7 @@ jobs:
         # dependency graph, leaves first: core has no internal deps; scanner
         # needs core; gateway needs both; web needs the gateway; and hmcp (cli)
         # needs web, so it goes last. Publishing hmcp before web would leave
-        # `npx hmcp` broken for everyone until web was up.
+        # `npx hardened-mcp` broken for everyone until web was up.
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           DRY: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && '--dry-run' || '' }}

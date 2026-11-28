@@ -81,7 +81,7 @@ export function App() {
           <details className="mt-5 text-[13.5px] text-soft">
             <summary className="cursor-pointer select-none">I started it in Terminal</summary>
             <p className="mt-2">
-              Type the same command again in Terminal, for example <code className="mono">hmcp</code>. If hardened-mcp is still
+              Type the same command again in Terminal, for example <code className="mono">npx hardened-mcp</code>. If hardened-mcp is still
               running, that works too: it opens a signed-in page for you.
             </p>
           </details>

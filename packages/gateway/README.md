@@ -7,7 +7,7 @@ gateway instead of the server and a tool can be switched off, a write can be
 held for a human and bound to its exact arguments, and every decision is
 recorded in a hash-chained log — without touching either side.
 
-Most people never run this directly. [`npx hmcp`](https://www.npmjs.com/package/hmcp)
+Most people never run this directly. [`npx hardened-mcp`](https://www.npmjs.com/package/hardened-mcp)
 opens a console that sets up a gateway, adds servers from a ready-made catalog
 (shipped here in `catalog/`, with ready-made rules for them in `packs/`) and
 connects your AI app to it. This package is what that app then runs.

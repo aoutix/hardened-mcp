@@ -1,5 +1,5 @@
 {
-  "name": "hmcp",
+  "name": "hardened-mcp",
   "version": "0.1.0",
   "description": "Command line for hardened-mcp: start the console, approvals, audit verification and policy inspection.",
   "license": "SEE LICENSE IN LICENSE",
@@ -20,6 +20,7 @@
   ],
   "type": "module",
   "bin": {
+    "hardened-mcp": "bin/hmcp.js",
     "hmcp": "bin/hmcp.js"
   },
   "main": "./dist/index.js",

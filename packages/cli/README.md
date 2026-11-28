@@ -1,4 +1,4 @@
-# hmcp
+# hardened-mcp
 
 [hardened-mcp](https://github.com/aoutix/hardened-mcp) puts a safety check
 between your AI app (Claude, Cursor, VS Code and others) and the MCP servers
@@ -11,7 +11,7 @@ written down.
 You need Node.js 22.19 or newer. Then run:
 
 ```sh
-npx hmcp
+npx hardened-mcp
 ```
 
 That opens the hardened-mcp console in your browser, already signed in, on a
@@ -31,7 +31,7 @@ short guide. It takes about five minutes:
 7. **You're set**.
 
 Your AI apps keep working when the console is closed. You only need it to
-approve things and to sign in to services. Run `npx hmcp` again whenever you
+approve things and to sign in to services. Run `npx hardened-mcp` again whenever you
 want it back. The guide is always at `/start`.
 
 Servers written in Python need a small program called uv. If you don't have it,
@@ -40,7 +40,9 @@ Terminal).
 
 ## Commands
 
-`hmcp` with no command is `hmcp start`. The rest are for the terminal, and
+`npx hardened-mcp` with no command is `npx hardened-mcp start`. Once installed
+(`npm install -g hardened-mcp`), the same commands also answer to the shorter `hmcp`.
+The rest are for the terminal, and
 work whether or not your AI app can ask you itself:
 
 ```sh
