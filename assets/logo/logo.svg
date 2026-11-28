@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="hardened-mcp">
+  <defs><clipPath id="band-logo"><rect x="0" y="13.578" width="32" height="4.846"/></clipPath></defs>
+  <rect width="32" height="32" rx="1.24" fill="#2A2623"/>
+  <path d="M16 2.341L28.598 6.932V16.415C28.457 22.512 24.691 26.92 16 29.686C7.309 26.92 3.543 22.512 3.402 16.415V6.932Z" fill="#EAE5E3"/>
+  <path d="M16 2.341L28.598 6.932V16.415C28.457 22.512 24.691 26.92 16 29.686C7.309 26.92 3.543 22.512 3.402 16.415V6.932Z" fill="#397B4A" clip-path="url(#band-logo)"/>
+</svg>

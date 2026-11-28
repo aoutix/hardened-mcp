@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>hardened-mcp console</title>
+    <meta
+      name="description"
+      content="See and control what your AI apps can do through the hardened-mcp gateway: tools, approvals, protection settings and the activity log."
+    />
+
+    <!--
+      The mark, at the two sizes browsers actually ask for. The SVG is served
+      first because it is the one that stays sharp on a 3x tab strip; the PNG
+      is the fallback for a browser that will not take an SVG icon.
+    -->
+    <link rel="icon" href="/brand/logo.svg" type="image/svg+xml" />
+    <link rel="icon" href="/brand/logo-256.png" sizes="256x256" type="image/png" />
+    <link rel="apple-touch-icon" href="/brand/logo-512.png" />
+
+    <!--
+      Both themes declared, so the browser's own chrome — the address bar on a
+      phone, the window frame on some desktops — takes the console's paper
+      rather than its own default white. The values are the resolved
+      `--bg` for each theme; they cannot be `var()` here.
+    -->
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ebe5e3" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#221e1b" />
+
+    <!--
+      Self-hosted and render-blocking-adjacent: the console serves itself under
+      `default-src 'none'` with `font-src 'self'`, so these are the only two
+      faces it can have, and preloading them stops the first table repainting
+      one line at a time as Manrope arrives.
+    -->
+    <link
+      rel="preload"
+      href="/fonts/manrope-latin.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin="anonymous"
+    />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

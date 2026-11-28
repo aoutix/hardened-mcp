@@ -1,0 +1,20 @@
+# Brave's own search MCP server (@brave/brave-search-mcp-server).
+#
+# Tool names from a real run: catalog/fixtures/brave-search.tools.json. Every
+# tool is a search sent to Brave's API and nothing else.
+name: brave-search
+label: Brave Search MCP server
+detect:
+  - "@brave/brave-search-mcp-server"
+  - mcp/brave-search
+
+tools:
+  brave_web_search: { effect: read, decision: allow }
+  brave_local_search: { effect: read, decision: allow }
+  brave_place_search: { effect: read, decision: allow }
+  brave_image_search: { effect: read, decision: allow }
+  brave_video_search: { effect: read, decision: allow }
+  brave_news_search: { effect: read, decision: allow }
+  brave_llm_context: { effect: read, decision: allow }
+  brave_answers: { effect: read, decision: allow }
+  brave_summarizer: { effect: read, decision: allow }

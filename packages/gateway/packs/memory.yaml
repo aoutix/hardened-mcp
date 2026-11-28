@@ -1,0 +1,23 @@
+# The reference memory MCP server (@modelcontextprotocol/server-memory).
+#
+# Tool names from a real run: catalog/fixtures/memory.tools.json. The memory
+# is a file on this computer, so remembering runs freely; forgetting waits
+# for a person because it cannot be taken back.
+name: memory
+label: Memory MCP server
+detect:
+  - "@modelcontextprotocol/server-memory"
+  - mcp/memory
+
+tools:
+  read_graph: { effect: read, decision: allow }
+  search_nodes: { effect: read, decision: allow }
+  open_nodes: { effect: read, decision: allow }
+
+  create_entities: { effect: write, decision: approve }
+  create_relations: { effect: write, decision: approve }
+  add_observations: { effect: write, decision: approve }
+
+  delete_entities: { effect: destructive, decision: approve }
+  delete_observations: { effect: destructive, decision: approve }
+  delete_relations: { effect: destructive, decision: approve }

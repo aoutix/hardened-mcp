@@ -1,0 +1,16 @@
+# Hugging Face's hosted MCP server.
+#
+# Tool names from a real run against https://huggingface.co/mcp without
+# signing in: catalog/fixtures/huggingface.tools.json. Signed in, the server
+# offers more tools (chosen in the person's Hugging Face settings); those are
+# not named here and so wait for a person until classified.
+name: huggingface
+label: Hugging Face MCP server
+detect:
+  - huggingface.co/mcp
+
+tools:
+  hub_repo_search: { effect: read, decision: allow }
+  hub_repo_details: { effect: read, decision: allow }
+  hf_fs: { effect: read, decision: allow }
+  hf_whoami: { effect: read, decision: allow }

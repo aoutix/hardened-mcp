@@ -1,0 +1,262 @@
+# Changelog
+
+Written for someone upgrading, or deciding whether to.
+
+Formatted after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+Versions follow [semver](https://semver.org/), with the pre-1.0 caveat that a
+`0.x` minor bump may change behaviour where a security finding requires it —
+each one is listed under **Changed** with what to do about it.
+
+## [Unreleased]
+
+### License
+
+hardened-mcp is released under the
+[PolyForm Internal Use License 1.0.0](https://polyformproject.org/licenses/internal-use/1.0.0),
+with an added permission for personal use: free to use, including at work, and you may change it
+for your own use, but you may not sell it, publish it, share copies of it, or offer it to others
+as a service. See `LICENSE`.
+
+The first release. Everything below is what `0.1.0` will contain; the headings
+are kept so the next release can be a diff against it rather than a rewrite.
+
+### The shape of it
+
+A policy gateway for MCP servers you did not write. An agent points at the
+gateway instead of the server; the gateway decides what passes and writes down
+every decision. See the README for what it enforces, and
+`docs/THREAT-MODEL.md` for what it does not.
+
+### Added
+
+**Setting it up from the console, without learning the config files**
+
+Run `npx hmcp`. It opens the console in your browser, already signed in, on a
+getting-started guide. Everything below happens in the browser.
+
+- **A getting-started guide** in seven steps: Welcome, Check your computer, Add
+  your first server, Connect your AI app, Try it, Choose how careful to be, and
+  You're set. It is always at `/start`, and under Settings & help.
+- **Check your computer** finds Node.js, uv, Docker, Python and Git, and for
+  anything missing shows how to install it on Mac, Windows or Linux. On a Mac,
+  uv (which servers written in Python need) is one line to copy into Terminal.
+- **A catalog of ready-made servers**: Files on this computer, GitHub, Notion,
+  Linear, Sentry, Playwright, Fetch, Git, Postgres and more, each with
+  click-by-click steps for getting a key, and ready-made rules for its tools.
+- **The public MCP list**: search it from the console and add a server from
+  it. Entries are other people's code and are labelled "not checked by us".
+  A search sends the words you type to the public list.
+- **Paste a README**: paste a server's setup instructions and the console
+  reads the server out of them.
+- **Test it**: starts a server once, in a throwaway setup, and shows every tool
+  it offers and whether each one will run freely, ask you first, or be
+  blocked. If it doesn't start, it says why in plain words and, where it can,
+  gives a button that fixes it. A test that hangs is stopped.
+- **Locked keys**: keys you type are kept in `~/.hmcp/secrets.json`, readable
+  only by you, and the toolbox's settings refer to them by name. A key goes
+  from your browser to the console on this computer once, and is never sent
+  back or shown again, nor written to the activity log.
+- **Sign-in**: services that use "Sign in with…" (Notion, Linear, Sentry,
+  Stripe, Supabase, Atlassian, Hugging Face and others) get a sign-in button
+  instead of a key. A token is only ever sent to the server it was signed in
+  for, and is refreshed on its own.
+- **Changes apply live**: adding, changing or removing a server takes effect
+  on the running toolbox straight away, and your AI app is told its tool list
+  changed. No restart.
+- **One-click app connection** for Claude Desktop, Claude Code, Cursor,
+  VS Code and Windsurf, and undoing it. The app needs one restart, once.
+- **The protect step**: the toolbox starts out only watching, and the guide
+  then asks how careful to be. **Protect me now** (recommended): reading runs
+  straight away, and changing or deleting anything waits for your OK. **Watch
+  first**: everything runs and is written down, and you turn protection on
+  later with one switch.
+- **The Filesystem rules** match that promise: reading inside the folder you
+  gave runs freely, a change inside it asks you first, and a change outside it
+  is blocked.
+- `hmcp --version`, `hmcp-gateway --version` and `hmcp-web --version`.
+
+**Fixed after review, before release**
+
+The console's new setup flow went through a fresh-user read-through and a
+security and release review before this release. What that changed:
+
+- Plain words throughout: "toolbox" rather than "gateway" in the guide, and
+  button names in the catalog guides that match the real buttons.
+- Fix buttons that do their job, Check again and download links when no AI app
+  is found, and a hung test that is really stopped.
+- Keys saved partway through a failed install are taken back out; removing a
+  server removes the ready-made rules written for it.
+- A toolbox with `policy_overrides: false` cannot be loosened from the console.
+- An app's entry names a Node.js path that survives a Homebrew upgrade.
+- Releasing: the packages publish in dependency order (`hmcp` last, after
+  `hmcp-web`), the tarballs no longer carry test fixtures or source maps
+  without their sources, and the console's web page ships the licences of the
+  fonts and of React, which it bundles.
+
+**Starting without breaking anything**
+
+- `enforcement: observe` runs every call and records what the policy *would*
+  have decided, so the gateway can go in front of real work before anyone has
+  chosen what to allow. It is announced at startup, in `status`, in
+  `hmcp policy`, on every audit record and across every console page, because
+  a mode that protects nothing must not be mistakable for one that does.
+- `hmcp-gateway suggest` turns an observed history into a proposed policy:
+  what enforcement would have run, held and refused, which tools nothing
+  classified, and rules bounded by the arguments actually seen. It prints and
+  writes nothing.
+- `hmcp-gateway status` — the mode, what is wrapped, what is waiting.
+- `adopt` asks which mode to start in and defaults to observe; in enforce mode
+  an unclassified tool asks rather than being refused, and approving one call
+  can classify the tool for good.
+- `adopt` offers to allow the gateway's own tools in the client's settings, so
+  a write is asked about once rather than twice.
+- Ready-made classification for servers `adopt` recognises (a filesystem
+  server, a GitHub server), with a filesystem write already bounded to the
+  project directory. Every rule names one exact tool and is written only for a
+  tool the probe saw; `--no-packs` opts out.
+- `adopt` reads Claude Desktop, Cursor and VS Code as well as Claude Code.
+
+**Approvals people keep**
+
+- `hmcp approve --remember` turns one answer into a pre-approval bounded by
+  the call that was shown: this tool, a stated time, a stated number of calls,
+  inside every bound the rule sets, and no further past a broken bound than
+  the approved call went. Never for a destructive tool, and never for one
+  nothing has classified.
+- The same offer in the client's own approval prompt.
+- `hmcp grant list` / `hmcp grant revoke`.
+- A desktop notification when a call is parked (macOS verified; Linux and
+  Windows best-effort).
+
+**Not taking away the server it wraps**
+
+- An upstream's resources and prompts are relayed, and announced only when
+  something upstream has them. Their advertised text, their contents and a
+  prompt's messages go through the same injection scan as a tool's
+  description. Every read and prompt is audited.
+- A tool's `outputSchema` is carried as written.
+- An upstream that gains or loses a tool is followed: the served map is
+  rebuilt, the inventory republished, and connected sessions told.
+
+**Bounds and findings**
+
+- `within:` keeps a path under a directory, compared after resolution; `host:`
+  keeps a URL on an allowed host, via URL parsing rather than string matching.
+- Results, resource contents and prompt messages are scanned for injected
+  instructions and for secrets (`results.on_injection`,
+  `results.on_secret`) — the half of prompt injection that needs no
+  compromised server.
+- What each tool advertises is pinned and compared on every start
+  (`on_tool_change`, `hmcp-gateway pin list` / `pin accept`), so a server that
+  was harmless when it was wrapped and is not now produces a finding.
+- `hmcp audit verify --expect-head` checks the log against a head recorded
+  elsewhere, which is the only thing that detects the end of a log being cut
+  off. `verify` now prints the head and says to keep it.
+- `connect_timeout_ms` gives each upstream a deadline, and the failure names
+  the upstream and repeats the command it was started with.
+
+**Being checkable**
+
+- `docs/THREAT-MODEL.md`, `docs/SELF-AUDIT.md`, `docs/AUDIT-FORMAT.md`,
+  `SECURITY.md`, and `docs/tools/verify-audit.mjs` — an audit-log verifier
+  with no import from this project, written from the format document alone.
+
+### Changed
+
+These alter what an existing configuration does. Each came out of a security
+finding; `docs/SELF-AUDIT.md` has the detail.
+
+- **A `readOnlyHint` is believed only when the tool's name also reads as a
+  read.** A hinted tool whose name says nothing recognisable is now
+  unclassified rather than a read. *If a tool of yours stops being reachable,
+  classify it:* `hmcp-gateway rule <tool>`.
+- **Many more verbs classify by name** (`edit`, `deploy`, `transfer`, `exec`,
+  `erase`, `kill`, …). Under `approve-writes` such a tool is now held rather
+  than refused as unclassified.
+- **Injected text is scanned in schema annotations and titles**, not only in
+  descriptions. Under `on_injection: strip` an annotation carrying a finding
+  is removed and the model is told; a tool whose *constraint* carries one is
+  withheld, since removing it would change what the tool accepts.
+- **More tool names are refused** (invisible characters, look-alike letters,
+  fullwidth forms), and a tool whose wrapped name would exceed the client's
+  64-character limit is withheld rather than failing the whole request.
+- **A standing grant releases a call held by a bound only if the grant bounds
+  that argument** — and `required: true` does not count, since it says the
+  argument must be sent, not what it may be.
+- **`serve --http` off loopback refuses to start** without
+  `HMCP_GATEWAY_TOKEN` or a verified tenant source, and refuses a request
+  carrying a browser `Origin` unless `--allow-origin` names it.
+- **A permitted call does not run if its audit record cannot be written**
+  (`audit.on_failure`, default `refuse`).
+- **Relative paths in a config and policy resolve beside the file**, not
+  beside whatever directory the client launched the gateway from.
+- **`adopt` leaves an existing `policy.yaml` exactly as it is** when merging a
+  new server. `gateway.yaml` is still regenerated.
+- **A `within:` bound must be absolute.**
+- **`--store` pointing at a path that does not exist is refused** rather than
+  creating an empty database and answering "nothing is waiting".
+- **A store path that is not a SQLite database says so at once.** It used to
+  retry for five seconds and then report that another process was holding the
+  file, which was the one explanation that could not be true.
+- **A missing config names `adopt` and `-c`** instead of reporting `ENOENT`,
+  and a path given to `-c` is treated as a typo rather than a missing install.
+- **A stdio upstream's stderr is read and printed**, prefixed with the
+  upstream's name. It was piped and discarded, so a server that failed to
+  start failed silently.
+- **The response cap applies to an event stream per event.** It was skipped
+  for `text/event-stream` entirely, so one event that never ended had no
+  ceiling at all.
+- **The packages no longer ship source maps** — not the console's UI map,
+  and not the `dist/` maps that pointed at source files the packages never
+  contained.
+
+### Fixed
+
+36 of the 43 findings from an adversarial review of this codebase, plus seven
+found afterwards — three by running the real binaries, four by reviewing those
+fixes: 43 in all. Each has a test written before the fix.
+`docs/SELF-AUDIT.md` lists them, including what is still open and what has not
+been verified.
+
+**An upstream's tools were read one page deep.** Every list in the protocol
+may be paginated; past the first page, tools, resources, templates and prompts
+were silently dropped. A tool the gateway never saw is one no rule classified
+and nothing pinned, and the agent is simply told it does not exist. All four
+lists now follow the cursor.
+
+**A scanner rule that could not fire was advertised as coverage.** HMCP008
+needed a declared API document that nothing has produced since the generator
+was removed, so it returned nothing for every scan the product can run, while
+the README listed it. The rule is gone, the table row with it, and a test now
+holds the two equal. *If you suppressed HMCP008 in a baseline, that entry is
+now inert.*
+
+The ones worth naming: an approval released a call it was not issued for (a
+`__proto__` key produced a colliding binding hash); a dishonest `readOnlyHint`
+was believed; injected text reached the model through unscanned fields;
+invisible and look-alike tool names survived the kill switch; a standing grant
+released the one call a bound existed to stop; `serve --http` was an
+unauthenticated endpoint; a call ran when its record could not be written; and
+the private-address check missed several IPv6 forms.
+
+### Known limits
+
+Stated here because an upgrade decision needs them, and
+`docs/THREAT-MODEL.md` has the rest:
+
+- The injection and secret scanners are pattern-based: a floor, not a
+  guarantee.
+- `within:` is lexical — a symlink inside the directory pointing out is not
+  caught.
+- Nothing tracks data flowing between tools.
+- The audit log has no rotation, and a hash chain cannot detect truncation.
+- The console's token does not rotate and its sessions do not expire.
+- Glob rules in `match:` are case-sensitive. A case variant is not matched by
+  the rule, and falls through to the posture.
+- A stdio upstream is an unsandboxed child process.
+- No rate limits; no per-tenant egress quotas.
+- Servers from the ready-made catalog are not pinned to a version: each start
+  of your AI app runs the latest release of that server. Servers from the
+  public list are pinned to the version the list names, but are other people's
+  code that nobody has checked.
+- Tested on macOS only.

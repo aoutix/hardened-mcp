@@ -1,0 +1,41 @@
+# Verified 2026-11-21: https://mcp.notion.com/mcp answers Streamable HTTP with
+# a 401 pointing at OAuth metadata; https://mcp.notion.com/register offers
+# dynamic client registration (S256 PKCE). Not run signed in, so no pack.
+id: notion
+name: Notion
+category: productivity
+summary: Lets the AI search and read your Notion pages, and edit them when you say yes.
+description: >-
+  After you sign in, the AI can search your Notion workspace and read pages
+  and databases you have access to. Once protection is on, creating or
+  changing pages asks you first. You choose which pages Notion shares when you sign in.
+publisher: { name: Notion, official: true }
+homepage: https://developers.notion.com/guides/mcp/overview
+registry_name: com.notion/mcp
+variants:
+  - id: hosted
+    label: Notion's hosted service
+    summary: Nothing to install. Sign in with your Notion account.
+    launch:
+      transport: http
+      url: https://mcp.notion.com/mcp
+      oauth: true
+fields: []
+guide:
+  - title: Sign in with Notion
+    body: >-
+      Click **Sign in with Notion**. A new tab opens on Notion's own page: sign in
+      there and click **Allow access** to let this computer connect. You never type a
+      password here; Notion hands over a sign-in that is kept in the locked keys
+      file and renewed automatically.
+  - title: Choose what to share
+    body: >-
+      Notion may ask which workspace or pages to share. Pick only the ones the
+      AI needs; you can change this later in Notion under **Settings** then
+      **Connections**.
+  - title: Test it and save
+    body: >-
+      Click **Test it** to see what the AI can do, then **Save and turn on**.
+      Searching and reading run freely; once protection is on, anything that edits asks you first.
+try_prompt: Search my Notion for meeting notes from last week and summarise them.
+keywords: [notion, notes, docs, wiki, pages]

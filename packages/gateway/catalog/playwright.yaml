@@ -1,0 +1,38 @@
+# Verified 2026-11-21: npm @playwright/mcp 0.0.86, run locally; tool list in
+# fixtures/playwright.tools.json.
+id: playwright
+name: Web browser (Playwright)
+category: web
+summary: Lets the AI open a web browser, look at pages and, when you say yes, click and type.
+description: >-
+  Opens a separate browser window that the AI controls. Looking at a page
+  (reading it, taking a screenshot) runs freely. Once protection is on,
+  going to a page, clicking, typing and uploading a file each ask you first, because a
+  browser can do things on websites in your name.
+publisher: { name: Microsoft, official: true }
+homepage: https://github.com/microsoft/playwright-mcp
+registry_name: io.github.microsoft/playwright-mcp
+requires: [node]
+variants:
+  - id: local
+    label: On this computer
+    launch:
+      transport: stdio
+      command: npx
+      args: ["-y", "@playwright/mcp"]
+    requires: [node]
+fields: []
+guide:
+  - title: Nothing to fill in
+    body: >-
+      This server needs Node.js; if this computer doesn't have it, this page
+      shows how to install it. The first
+      time it runs it may download a browser, which can take a minute.
+  - title: Test it and save
+    body: >-
+      Click **Test it**, then **Save and turn on**. The browser it opens is
+      separate from your own, so it is not signed in to your accounts unless
+      you sign in inside it.
+pack: playwright
+try_prompt: Open example.com and tell me what the page says.
+keywords: [web browser, chrome, browser, web, playwright, click, screenshot, automation]

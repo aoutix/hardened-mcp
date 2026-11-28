@@ -1,0 +1,111 @@
+{
+  "id": "brave-search",
+  "capturedAt": "2026-11-23T17:04:37.981Z",
+  "ran": {
+    "transport": "stdio",
+    "command": "npx",
+    "args": [
+      "-y",
+      "@brave/brave-search-mcp-server@2.2.0",
+      "--transport",
+      "stdio"
+    ]
+  },
+  "server": {
+    "name": "brave-search-mcp-server",
+    "title": "Brave Search MCP Server",
+    "version": "2.2.0"
+  },
+  "tools": [
+    {
+      "name": "brave_answers",
+      "annotations": {
+        "title": "Brave Answers",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "brave_image_search",
+      "annotations": {
+        "title": "Brave Image Search",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "brave_llm_context",
+      "annotations": {
+        "title": "Brave LLM Context",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "brave_local_search",
+      "annotations": {
+        "title": "Brave Local Search",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "brave_news_search",
+      "annotations": {
+        "title": "Brave News Search",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "brave_place_search",
+      "annotations": {
+        "title": "Brave Place Search",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "brave_summarizer",
+      "annotations": {
+        "title": "Brave Summarizer",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "brave_video_search",
+      "annotations": {
+        "title": "Brave Video Search",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "brave_web_search",
+      "annotations": {
+        "title": "Brave Web Search",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    }
+  ]
+}

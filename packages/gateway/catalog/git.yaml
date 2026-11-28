@@ -1,0 +1,48 @@
+# Verified 2026-11-21: PyPI mcp-server-git 2026.11.18, run locally (pip copy
+# of the same version); tool list in fixtures/git.tools.json.
+id: git
+name: Git
+category: developer
+summary: Lets the AI look at a code project's history and changes, and make commits when you say yes.
+description: >-
+  Works with one Git repository (a code project folder) on this computer. The
+  AI can see what changed, read the history and look at branches without
+  asking. Once protection is on, adding, committing, switching branches or
+  resetting asks you first.
+  It cannot push to GitHub or anywhere else.
+publisher: { name: Model Context Protocol, official: true }
+homepage: https://github.com/modelcontextprotocol/servers/tree/main/src/git
+requires: [uv, git]
+variants:
+  - id: local
+    label: On this computer
+    launch:
+      transport: stdio
+      command: uvx
+      args: ["mcp-server-git", "--repository", "{{fields.repository}}"]
+    fields: [repository]
+    requires: [uv, git]
+fields:
+  - id: repository
+    kind: folder
+    label: The project folder
+    help: The folder that holds your code project (it has a hidden .git folder inside).
+    required: true
+guide:
+  - title: Make sure "uv" is installed
+    body: >-
+      This server runs with a small free helper called **uv**. If this
+      computer doesn't have it, the yellow box above shows how to install it.
+      No yellow box means uv is already here.
+    link: { label: How to install uv, url: "https://docs.astral.sh/uv/getting-started/installation/" }
+  - title: Pick your project folder
+    body: >-
+      Click **Choose a folder** and pick the folder of the code project you want
+      the AI to look at. It must be a Git project.
+  - title: Test it and save
+    body: >-
+      Click **Test it**, check the list, then **Save and turn on**. Looking at
+      changes runs freely; once protection is on, every change asks you first.
+pack: git
+try_prompt: What changed in my project since the last commit?
+keywords: [git, code, commits, diff, history, repository]

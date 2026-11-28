@@ -1,0 +1,27 @@
+{
+  "id": "fetch",
+  "capturedAt": "2026-11-23T17:13:18.215Z",
+  "ran": {
+    "transport": "stdio",
+    "command": "uvx",
+    "args": [
+      "mcp-server-fetch@2026.11.11"
+    ],
+    "note": "run from a pip-installed copy of the same version (uv was not available on the capture machine)"
+  },
+  "server": {
+    "name": "mcp-fetch",
+    "version": "2026.11.11"
+  },
+  "tools": [
+    {
+      "name": "fetch",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    }
+  ]
+}

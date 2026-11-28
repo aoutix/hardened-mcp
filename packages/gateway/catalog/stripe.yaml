@@ -1,0 +1,41 @@
+# Verified 2026-11-21: https://mcp.stripe.com answers Streamable HTTP with a
+# 401 pointing at OAuth metadata; dynamic client registration at
+# access.stripe.com/mcp/oauth2/register. The npm @stripe/mcp package is
+# deprecated, so only the hosted service is offered. No pack.
+id: stripe
+name: Stripe
+category: data
+summary: Lets the AI look up customers, payments and invoices in Stripe, and act when you say yes.
+description: >-
+  After you sign in, the AI can read customers, payments, subscriptions and
+  invoices, and search Stripe's documentation. Once protection is on, anything that
+  changes money or records asks you first, and Stripe asks for its own confirmation on some
+  actions such as refunds. Start with a sandbox (test) account.
+publisher: { name: Stripe, official: true }
+homepage: https://docs.stripe.com/mcp
+registry_name: com.stripe/mcp
+variants:
+  - id: hosted
+    label: Stripe's hosted service
+    summary: Nothing to install. Sign in with your Stripe account.
+    launch:
+      transport: http
+      url: https://mcp.stripe.com
+      oauth: true
+fields: []
+guide:
+  - title: Sign in with Stripe
+    body: >-
+      Click **Sign in with Stripe**. A new tab opens on Stripe's own page: sign in
+      there and click **Allow** to let this computer connect. You never type a
+      password here; Stripe hands over a sign-in that is kept in the locked keys
+      file and renewed automatically.
+  - title: Pick a sandbox first
+    body: >-
+      Stripe asks which account to connect. Choose a **sandbox** (test)
+      account to start, so nothing the AI does touches real money. Stripe
+      sign-ins last 14 days; after that this page will ask you to sign in again.
+  - title: Test it and save
+    body: Click **Test it**, then **Save and turn on**.
+try_prompt: How many new customers did my Stripe account get this month?
+keywords: [stripe, payments, billing, invoices, customers]

@@ -1,0 +1,82 @@
+version: 1
+name: gateway-read-only
+
+# Nothing is reachable until it is classified. An upstream that adds a new tool
+# tomorrow does not get to use it today.
+defaults:
+  mode: read-only
+  # `deny` refuses a tool nothing classifies. `approve` holds it for a human
+  # instead, so a tool that appears tomorrow is a question rather than a wall --
+  # nothing runs unasked under either. Say what one of them does with
+  # `hmcp-gateway rule <tool>`, or on the console's Functions page.
+  on_unclassified: deny
+
+rules:
+  # Reads from any upstream.
+  - id: allow-reads
+    match: "*__{get,list,read,search,fetch,describe}_*"
+    effect: read
+    decision: allow
+
+  # A write that is allowed to just run, as long as its arguments stay inside
+  # the limits set here.
+  #
+  # This is the middle state a tool toggle cannot express. A short note is
+  # written with nobody asked; a long one is held for a human — bound to those
+  # exact arguments and single-use, so approving one note cannot release a
+  # different one.
+  #
+  # `on_violation` is what makes the bound a gate rather than a wall. Left
+  # unset it is `deny`, which refuses an over-long note outright; `approve`
+  # sends it to a person instead.
+  #
+  # `unknown_args: deny` is what makes the bound a closed world. Without it
+  # `body` is bounded while any other argument this upstream happens to accept
+  # passes straight through, and the bound describes less than it looks like it
+  # does.
+  - id: small-notes
+    match: "notes__create_note"
+    effect: write
+    decision: allow
+    on_violation: approve
+    unknown_args: deny
+    args:
+      body: { maxLength: 120 }
+
+  # Every other write needs a human. The decision is recorded against this
+  # rule id.
+  - id: approve-writes
+    match: "*__{create,update,add,set,write,send}_*"
+    effect: write
+    decision: approve
+
+  # Deletes are refused outright rather than held, because an approval prompt
+  # for a delete is a prompt people learn to click through.
+  - id: refuse-deletes
+    match: "*__{delete,remove,destroy,purge,drop,revoke}_*"
+    effect: destructive
+    decision: deny
+    reason: destructive operations are not available through this gateway
+
+egress:
+  # Applies to HTTP upstreams. A stdio upstream is a child process and is
+  # governed by what you put in gateway.yaml instead.
+  allow: ["mcp.example.com"]
+  methods: [GET, POST]
+  max_body_bytes: 2097152
+  timeout_ms: 15000
+  max_redirects: 0
+  block_private_ips: true
+
+approvals:
+  mode: both
+  ttl_seconds: 300
+  single_use: true
+  store_path: ~/.hmcp/approvals.sqlite
+
+audit:
+  enabled: true
+  path: ~/.hmcp/audit.jsonl
+  hash_chain: true
+
+tool_budget: 60

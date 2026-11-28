@@ -1,0 +1,13 @@
+# The reference sequential thinking MCP server.
+#
+# Tool name from a real run: catalog/fixtures/sequential-thinking.tools.json.
+# It only records the AI's own reasoning steps in memory: no files, no
+# network.
+name: sequential-thinking
+label: Sequential Thinking MCP server
+detect:
+  - "@modelcontextprotocol/server-sequential-thinking"
+  - mcp/sequentialthinking
+
+tools:
+  sequentialthinking: { effect: read, decision: allow }

@@ -1,0 +1,54 @@
+{
+  "name": "hmcp-gateway",
+  "version": "0.1.0",
+  "description": "A policy gateway that sits between an agent and the MCP servers it uses, enforcing what each tool may do.",
+  "license": "SEE LICENSE IN LICENSE",
+  "author": "Aditya Das",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/aoutix/hardened-mcp.git",
+    "directory": "packages/gateway"
+  },
+  "homepage": "https://github.com/aoutix/hardened-mcp#readme",
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "security",
+    "policy",
+    "gateway",
+    "audit"
+  ],
+  "type": "module",
+  "bin": {
+    "hmcp-gateway": "bin/hmcp-gateway.js"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "files": [
+    "bin",
+    "dist",
+    "!dist/**/*.map",
+    "packs",
+    "catalog",
+    "!catalog/fixtures",
+    "README.md",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "dependencies": {
+    "hmcp-core": "0.1.0",
+    "hmcp-scanner": "0.1.0",
+    "@modelcontextprotocol/sdk": "^1.32.1",
+    "commander": "^15.0.0",
+    "yaml": "^2.7.0",
+    "zod": "^4.0.0"
+  }
+}

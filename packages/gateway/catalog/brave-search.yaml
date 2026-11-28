@@ -1,0 +1,57 @@
+# Verified 2026-11-21: npm @brave/brave-search-mcp-server 2.2.0, run locally
+# with a placeholder key; tool list in fixtures/brave-search.tools.json. Env
+# BRAVE_API_KEY per the README; keys at api-dashboard.search.brave.com.
+id: brave-search
+name: Brave Search
+category: web
+summary: Lets the AI search the web with Brave Search.
+description: >-
+  The AI can search the web, news, images and videos through Brave's search
+  service. It needs a free Brave Search key. Searches go to Brave; nothing on
+  your computer is read.
+publisher: { name: Brave, official: true }
+homepage: https://github.com/brave/brave-search-mcp-server
+registry_name: io.github.brave/brave-search-mcp-server
+requires: [node]
+variants:
+  - id: local
+    label: On this computer
+    launch:
+      transport: stdio
+      command: npx
+      args: ["-y", "@brave/brave-search-mcp-server", "--transport", "stdio"]
+      env:
+        BRAVE_API_KEY: { field: api_key }
+    fields: [api_key]
+    requires: [node]
+fields:
+  - id: api_key
+    kind: secret
+    label: Your Brave Search key
+    help: From the Brave Search API dashboard. It is a long string of letters and numbers.
+    required: true
+    technical: BRAVE_API_KEY
+    validate:
+      pattern: "^[A-Za-z0-9_-]{20,}$"
+      message: The key is a long run of letters and numbers with no spaces.
+guide:
+  - title: Make a Brave Search account
+    body: >-
+      Click the button below and sign up for the **Brave Search API**. Pick the
+      free plan; Brave may ask for a card to prevent abuse even on the free plan.
+    link: { label: Open Brave Search API, url: "https://api-dashboard.search.brave.com/" }
+  - title: Create a key
+    body: >-
+      In the dashboard, open **API Keys** and click **Add API key**. Name it
+      `hardened-mcp`, then copy the key it shows.
+    link: { label: Open the API keys page, url: "https://api-dashboard.search.brave.com/app/keys" }
+  - title: Paste it here, test and save
+    body: >-
+      Paste the key into **Your Brave Search key**, click **Test it**, then
+      **Save and turn on**. Searches only read, so they run freely.
+pack: brave-search
+try_prompt: Search the web for this week's biggest science news and give me three headlines.
+keywords: [search, web, brave, news, images]
+# Test it makes one small search, so a wrong key shows up now rather than
+# the first time the AI searches (listing the tools needs no key).
+check: { tool: brave_web_search, args: { query: "hardened-mcp", count: 1 } }

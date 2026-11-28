@@ -1,0 +1,47 @@
+{
+  "id": "time",
+  "capturedAt": "2026-11-23T17:13:18.978Z",
+  "ran": {
+    "transport": "stdio",
+    "command": "uvx",
+    "args": [
+      "mcp-server-time@2026.11.18",
+      "--local-timezone",
+      "Europe/London"
+    ],
+    "note": "run from a pip-installed copy of the same version (uv was not available on the capture machine)"
+  },
+  "server": {
+    "name": "mcp-time",
+    "version": "2026.11.18"
+  },
+  "tools": [
+    {
+      "name": "convert_time",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "get_current_time",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "get_time_ago",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    }
+  ]
+}

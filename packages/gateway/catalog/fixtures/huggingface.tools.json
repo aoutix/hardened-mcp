@@ -1,0 +1,61 @@
+{
+  "id": "huggingface",
+  "capturedAt": "2026-11-23T17:04:41.148Z",
+  "ran": {
+    "transport": "http",
+    "url": "https://huggingface.co/mcp"
+  },
+  "server": {
+    "name": "huggingface.co/mcp",
+    "title": "Hugging Face",
+    "icons": [
+      {
+        "src": "https://huggingface.co/favicon.ico"
+      }
+    ],
+    "version": "0.4.39",
+    "websiteUrl": "https://huggingface.co/mcp"
+  },
+  "tools": [
+    {
+      "name": "hf_fs",
+      "annotations": {
+        "title": "Hugging Face Hub: Find, use and view models, datasets, spaces, buckets, papers, documentation and collections. Get daily papers reports, and browse trending content. ",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "hf_whoami",
+      "annotations": {
+        "title": "Hugging Face User Info",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "hub_repo_details",
+      "annotations": {
+        "title": "Hub Repository Details",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "hub_repo_search",
+      "annotations": {
+        "title": "Repo Search",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      }
+    }
+  ]
+}

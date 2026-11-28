@@ -1,0 +1,637 @@
+@import "tailwindcss";
+
+/*
+ * The console's one stylesheet.
+ *
+ * Colours are plain custom properties on `:root`, re-declared for dark in the
+ * dark-theme block further down (the palette test splits the file there, so
+ * that selector must not appear above it), and mapped into Tailwind through `@theme inline`
+ * so a utility such as `bg-surface` reads the variable at paint time and
+ * follows the theme without a `dark:` variant on every element.
+ *
+ * The neutral and brand values are the product website's, exactly. The chart
+ * marks are OKLCH and are checked by test/palette.test.ts rather than trusted:
+ * the lightness band, the chroma floor and the ΔE separation between verdicts
+ * are calculations, and the test is what keeps them true when a value is nudged.
+ *
+ * No frosted glass and no 3D transforms. A blur filter on a pane makes it a
+ * containing block for fixed-position children, which is the bug that made
+ * every overlay need a portal in an earlier build.
+ */
+
+/* ------------------------------------------------------------------ fonts */
+
+/*
+ * Self-hosted: the console serves itself under `font-src 'self'`, so a CDN face
+ * would be blocked. One variable file per family carries the weight axis.
+ */
+@font-face {
+  font-family: "Manrope";
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url("/fonts/manrope-latin.woff2") format("woff2");
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 100 800;
+  font-display: swap;
+  src: url("/fonts/jetbrainsmono-latin.woff2") format("woff2");
+}
+
+/* --------------------------------------------------------------- light */
+
+:root,
+.theme-light {
+  color-scheme: light;
+
+  --bg: #ebe5e3;
+  --card: #faf8f7;
+  --sunken: #e1dad7;
+  --raised: #ffffff;
+  --ink: #2b2622;
+  --muted: #4a4340;
+  --soft: #625a54;
+  --line: rgba(43, 38, 34, 0.16);
+  --faint: rgba(43, 38, 34, 0.08);
+
+  /* Brand. Deep green fills the primary button and the one hero card. */
+  --green: #0f7d45;
+  --green-deep: #0a5530;
+  --mint: #8fd0ab;
+  --primary: #0a5530;
+  --primary-hover: #08472a;
+  --on-primary: #ffffff;
+
+  /* Text-strength status colours: each clears 4.5:1 on both bg and card. */
+  --ok: #0a5530;
+  --warn: #854b00;
+  --bad: #9c2d14;
+  --ok-tint: rgba(15, 125, 69, 0.12);
+  --warn-tint: rgba(154, 97, 0, 0.13);
+  --bad-tint: rgba(163, 51, 26, 0.11);
+  --info-tint: rgba(43, 38, 34, 0.06);
+
+  /* The hero card and the sidebar promo card. Text on these is checked
+     against the lightest stop of the gradient, #0d6b3c. */
+  --hero-from: #0d6b3c;
+  --hero-to: #08472a;
+  --on-hero: #ffffff;
+  --on-hero-soft: #cfeedd;
+
+  --focus: #0f7d45;
+  --scrim: rgba(43, 38, 34, 0.36);
+  --shadow-sm: 0 1px 2px rgba(43, 38, 34, 0.05);
+  --shadow-md: 0 1px 2px rgba(43, 38, 34, 0.05), 0 12px 32px -16px rgba(43, 38, 34, 0.22);
+  --shadow-lg: 0 2px 6px rgba(43, 38, 34, 0.06), 0 28px 64px -24px rgba(43, 38, 34, 0.38);
+
+  /*
+   * Chart marks. Allow is green, approve amber, deny red, in that order on
+   * every stacked bar. Unclassified is a light warm tan: lighter than every
+   * verdict, so it separates by lightness where it cannot by hue.
+   */
+  --mark-allow: oklch(0.52 0.13 152);
+  --mark-approve: oklch(0.6 0.14 75);
+  --mark-deny: oklch(0.48 0.17 32);
+  --mark-unclassified: oklch(0.72 0.1 60);
+
+  /*
+   * One green hue, light to dark. Steps 3 and 4 jump across the allow mark's
+   * lightness on purpose: a ramp step that sat beside it would read as
+   * "allowed" on a chart that means something else.
+   */
+  --seq-1: oklch(0.93 0.03 158);
+  --seq-2: oklch(0.84 0.06 158);
+  --seq-3: oklch(0.74 0.09 158);
+  --seq-4: oklch(0.38 0.08 158);
+  --seq-5: oklch(0.3 0.06 158);
+
+  --hatch: rgba(43, 38, 34, 0.22);
+}
+
+/*
+ * The stylesheet paints before the theme module runs, so a dark-OS reader
+ * would otherwise get one light frame. Only what that frame needs is here; the
+ * `:not([data-theme="light"])` guard lets an explicit light choice win.
+ */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #221e1b;
+    --ink: #ebe5e3;
+  }
+}
+
+/* ---------------------------------------------------------------- dark */
+
+/*
+ * Dark is its own set, not an inversion. Hairlines get stronger rather than
+ * weaker, status text moves to lighter steps so it clears the dark card, and
+ * the marks lighten to stay inside their band on the darker ground.
+ */
+:root[data-theme="dark"],
+.theme-dark {
+  color-scheme: dark;
+
+  --bg: #221e1b;
+  --card: #2b2622;
+  --sunken: #1c1916;
+  --raised: #36312d;
+  --ink: #ebe5e3;
+  --muted: #c4bfbc;
+  --soft: #b4ada8;
+  --line: rgba(235, 229, 227, 0.16);
+  --faint: rgba(235, 229, 227, 0.08);
+
+  --green: #0f7d45;
+  --green-deep: #0a5530;
+  --mint: #8fd0ab;
+  --primary: #0f7d45;
+  --primary-hover: #0c6b3a;
+  --on-primary: #ffffff;
+
+  --ok: #8fd0ab;
+  --warn: #e5b05c;
+  --bad: #f2977c;
+  --ok-tint: rgba(143, 208, 171, 0.14);
+  --warn-tint: rgba(229, 176, 92, 0.14);
+  --bad-tint: rgba(242, 151, 124, 0.14);
+  --info-tint: rgba(235, 229, 227, 0.07);
+
+  --hero-from: #0d6b3c;
+  --hero-to: #08472a;
+  --on-hero: #ffffff;
+  --on-hero-soft: #cfeedd;
+
+  --focus: #8fd0ab;
+  --scrim: rgba(10, 8, 7, 0.6);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 1px 2px rgba(0, 0, 0, 0.3), 0 12px 32px -16px rgba(0, 0, 0, 0.6);
+  --shadow-lg: 0 2px 6px rgba(0, 0, 0, 0.3), 0 28px 64px -24px rgba(0, 0, 0, 0.75);
+
+  --mark-allow: oklch(0.62 0.14 152);
+  --mark-approve: oklch(0.67 0.14 75);
+  --mark-deny: oklch(0.56 0.17 32);
+  --mark-unclassified: oklch(0.48 0.1 60);
+
+  /* On a dark surface "more" means lighter, so the ramp rises. */
+  --seq-1: oklch(0.3 0.03 158);
+  --seq-2: oklch(0.36 0.06 158);
+  --seq-3: oklch(0.44 0.08 158);
+  --seq-4: oklch(0.78 0.09 158);
+  --seq-5: oklch(0.86 0.06 158);
+
+  --hatch: rgba(235, 229, 227, 0.22);
+}
+
+/* ------------------------------------------------------- tailwind tokens */
+
+@theme inline {
+  --font-sans: "Manrope", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Manrope", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --color-canvas: var(--bg);
+  --color-surface: var(--card);
+  --color-sunken: var(--sunken);
+  --color-raised: var(--raised);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-soft: var(--soft);
+  --color-line: var(--line);
+  --color-faint: var(--faint);
+  --color-green: var(--green);
+  --color-green-deep: var(--green-deep);
+  --color-mint: var(--mint);
+  --color-primary: var(--primary);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-bad: var(--bad);
+  --color-ok-tint: var(--ok-tint);
+  --color-warn-tint: var(--warn-tint);
+  --color-bad-tint: var(--bad-tint);
+  --color-info-tint: var(--info-tint);
+  --color-on-hero: var(--on-hero);
+  --color-on-hero-soft: var(--on-hero-soft);
+  --color-allow: var(--mark-allow);
+  --color-approve: var(--mark-approve);
+  --color-deny: var(--mark-deny);
+  --color-unclassified: var(--mark-unclassified);
+
+  --radius-card: 22px;
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --shadow-card: var(--shadow-md);
+}
+
+/* ------------------------------------------------------------------ base */
+
+@layer base {
+  html {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 14.5px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    font-feature-settings: "cv11";
+  }
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background: var(--bg);
+    color: var(--ink);
+    overflow-x: hidden;
+  }
+  #root {
+    min-height: 100dvh;
+  }
+  h1,
+  h2,
+  h3,
+  h4 {
+    margin: 0;
+    font-weight: 500;
+    letter-spacing: -0.02em;
+  }
+  ::selection {
+    background: var(--mint);
+    color: #0a2d1a;
+  }
+  /* One focus ring for everything: 2px green with an offset, never removed. */
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+  button,
+  [role="button"] {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+  code,
+  kbd,
+  pre,
+  samp {
+    font-family: var(--font-mono);
+  }
+}
+
+/* ------------------------------------------------------------ components */
+
+@layer components {
+  /* Display type: page titles and big numbers. */
+  .display {
+    font-family: var(--font-display);
+    font-weight: 500;
+    letter-spacing: -0.035em;
+    line-height: 1.04;
+  }
+  .tnum {
+    font-variant-numeric: tabular-nums;
+  }
+  .mono {
+    font-family: var(--font-mono);
+    font-size: 0.9em;
+    letter-spacing: 0;
+  }
+  .eyebrow {
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--soft);
+  }
+
+  .card {
+    background: var(--card);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-sm);
+    border: 1px solid var(--faint);
+  }
+  .card-hero {
+    background: linear-gradient(150deg, var(--hero-from) 0%, var(--green-deep) 55%, var(--hero-to) 100%);
+    color: var(--on-hero);
+    border-color: transparent;
+    box-shadow: var(--shadow-md);
+  }
+  /* A linked card lifts 2px; only for a fine pointer, so touch never sticks. */
+  .card-link {
+    transition:
+      transform 180ms var(--ease-out),
+      box-shadow 180ms var(--ease-out),
+      border-color 180ms var(--ease-out);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .card-link:hover {
+      transform: translateY(-2px);
+      box-shadow: var(--shadow-md);
+      border-color: var(--line);
+    }
+  }
+
+  /* Buttons: pill shape, step on hover, press at .98. */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border-radius: 999px;
+    font-weight: 600;
+    white-space: nowrap;
+    border: 1.5px solid transparent;
+    user-select: none;
+    transition:
+      transform 150ms var(--ease-out),
+      background-color 150ms var(--ease-out),
+      border-color 150ms var(--ease-out),
+      color 150ms var(--ease-out);
+  }
+  .btn:active:not(:disabled) {
+    transform: translateY(1px) scale(0.98);
+    transition-duration: 90ms;
+  }
+  .btn:disabled {
+    opacity: 0.5;
+  }
+  .btn-sm {
+    height: 32px;
+    padding: 0 14px;
+    font-size: 13px;
+  }
+  .btn-md {
+    height: 40px;
+    padding: 0 18px;
+    font-size: 14px;
+  }
+  .btn-lg {
+    height: 48px;
+    padding: 0 24px;
+    font-size: 15px;
+  }
+  .btn-primary {
+    background: var(--primary);
+    color: var(--on-primary);
+  }
+  .btn-secondary {
+    background: transparent;
+    color: var(--ink);
+    border-color: var(--ink);
+  }
+  .btn-ghost {
+    background: transparent;
+    color: var(--muted);
+  }
+  .btn-danger {
+    background: var(--bad);
+    color: var(--card);
+  }
+  .btn-on-hero {
+    background: var(--on-hero);
+    color: var(--green-deep);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .btn:hover:not(:disabled) {
+      transform: translateY(-1px);
+    }
+    .btn-primary:hover:not(:disabled) {
+      background: var(--primary-hover);
+    }
+    .btn-secondary:hover:not(:disabled) {
+      background: var(--faint);
+    }
+    .btn-ghost:hover:not(:disabled) {
+      background: var(--faint);
+      color: var(--ink);
+    }
+    .btn-danger:hover:not(:disabled) {
+      filter: brightness(0.92);
+    }
+    .btn-on-hero:hover:not(:disabled) {
+      background: #e6f5ec;
+    }
+  }
+
+  .icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    border-radius: 999px;
+    color: var(--ink);
+    transition:
+      transform 150ms var(--ease-out),
+      background-color 150ms var(--ease-out),
+      border-color 150ms var(--ease-out);
+  }
+  .icon-btn:active:not(:disabled) {
+    transform: scale(0.94);
+  }
+  .icon-btn-outline {
+    border: 1.5px solid var(--ink);
+  }
+  .icon-btn-soft {
+    background: var(--card);
+    border: 1px solid var(--faint);
+    box-shadow: var(--shadow-sm);
+  }
+  .icon-btn-ghost {
+    color: var(--muted);
+  }
+  .icon-btn-hero {
+    background: var(--on-hero);
+    color: var(--green-deep);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .icon-btn-outline:hover,
+    .icon-btn-ghost:hover,
+    .icon-btn-soft:hover {
+      background: var(--faint);
+      color: var(--ink);
+    }
+    .icon-btn-hero:hover {
+      background: #e6f5ec;
+    }
+  }
+
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    border-radius: 999px;
+    padding: 2px 10px;
+    font-size: 12.5px;
+    font-weight: 600;
+    line-height: 1.5;
+    white-space: nowrap;
+    border: 1px solid transparent;
+  }
+
+  .field {
+    width: 100%;
+    min-height: 40px;
+    border-radius: 12px;
+    border: 1.5px solid var(--line);
+    background: var(--raised);
+    color: var(--ink);
+    padding: 8px 12px;
+    font-size: 14px;
+    transition: border-color 150ms var(--ease-out);
+  }
+  .field::placeholder {
+    color: var(--soft);
+  }
+  .field:hover:not(:disabled) {
+    border-color: color-mix(in srgb, var(--ink) 40%, transparent);
+  }
+  .field:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
+    border-color: var(--focus);
+    border-radius: 12px;
+  }
+  .field[aria-invalid="true"] {
+    border-color: var(--bad);
+  }
+  .field:disabled {
+    opacity: 0.6;
+  }
+
+  /* Diagonal hatch for an empty bucket or a "not set" gauge segment. */
+  .hatch {
+    background-image: repeating-linear-gradient(
+      -45deg,
+      var(--hatch) 0 2px,
+      transparent 2px 7px
+    );
+  }
+
+  .skeleton {
+    background: linear-gradient(90deg, var(--faint) 0%, var(--line) 50%, var(--faint) 100%);
+    background-size: 200% 100%;
+    animation: skeleton 1.4s ease-in-out infinite;
+    border-radius: 10px;
+  }
+
+  .nav-link {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    height: 44px;
+    padding: 0 12px;
+    border-radius: 12px;
+    color: var(--soft);
+    font-weight: 500;
+    font-size: 14.5px;
+    transition:
+      background-color 150ms var(--ease-out),
+      color 150ms var(--ease-out);
+  }
+  .nav-link:hover {
+    color: var(--ink);
+    background: var(--faint);
+  }
+  .nav-link[aria-current="page"] {
+    color: var(--ink);
+    font-weight: 700;
+  }
+  /* The active accent: a rounded bar hung off the sidebar's left edge. */
+  .nav-link[aria-current="page"]::before {
+    content: "";
+    position: absolute;
+    left: -20px;
+    top: 6px;
+    bottom: 6px;
+    width: 5px;
+    border-radius: 0 6px 6px 0;
+    background: var(--green-deep);
+  }
+  :root[data-theme="dark"] .nav-link[aria-current="page"]::before {
+    background: var(--mint);
+  }
+  .nav-link[aria-current="page"] .nav-icon {
+    color: var(--green);
+  }
+  :root[data-theme="dark"] .nav-link[aria-current="page"] .nav-icon {
+    color: var(--mint);
+  }
+
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: var(--line) transparent;
+  }
+}
+
+/* Gallery-only: a subtree drawn in one theme regardless of the page's. */
+.theme-light,
+.theme-dark {
+  background: var(--bg);
+  color: var(--ink);
+}
+
+@keyframes skeleton {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+@keyframes overlay-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes drawer-in {
+  from {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+}
+@keyframes dialog-in {
+  from {
+    transform: translateY(8px) scale(0.98);
+    opacity: 0;
+  }
+}
+@keyframes toast-in {
+  from {
+    transform: translateY(8px);
+    opacity: 0;
+  }
+}
+
+.anim-overlay {
+  animation: overlay-in 180ms var(--ease-out);
+}
+.anim-drawer {
+  animation: drawer-in 220ms var(--ease-out);
+}
+.anim-dialog {
+  animation: dialog-in 200ms var(--ease-out);
+}
+.anim-toast {
+  animation: toast-in 200ms var(--ease-out);
+}
+
+/* Reduced motion: colours still change, nothing moves. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .btn:hover:not(:disabled),
+  .btn:active:not(:disabled),
+  .icon-btn:active:not(:disabled),
+  .card-link:hover {
+    transform: none !important;
+  }
+}

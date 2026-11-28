@@ -1,0 +1,47 @@
+# Verified 2026-11-21: https://mcp.linear.app/mcp and /mcp/readonly answer
+# Streamable HTTP with a 401 pointing at OAuth metadata;
+# https://mcp.linear.app/register offers dynamic client registration. Both
+# URLs are listed for app.linear/linear in the MCP Registry. No pack.
+id: linear
+name: Linear
+category: productivity
+summary: Lets the AI read your Linear issues and projects, and update them when you say yes.
+description: >-
+  After you sign in, the AI can find and read issues, projects and comments in
+  Linear. Choose **Only look** to start: Linear then offers no tools that
+  change anything. With changes allowed and protection on, each change asks you first.
+publisher: { name: Linear, official: true }
+homepage: https://linear.app/docs/mcp
+registry_name: app.linear/linear
+variants:
+  - id: hosted
+    label: Linear's hosted service
+    summary: Nothing to install. Sign in with your Linear account.
+    launch:
+      transport: http
+      url: "https://mcp.linear.app/mcp{{fields.access}}"
+      oauth: true
+    fields: [access]
+fields:
+  - id: access
+    kind: choice
+    label: What the AI may do
+    default: /readonly
+    choices:
+      - { value: /readonly, label: "Only look (recommended to start)" }
+      - { value: "", label: "Look and make changes (each change asks you first)" }
+guide:
+  - title: Choose what the AI may do
+    body: >-
+      Leave **Only look** selected to start. You can add this server again
+      later with changes allowed.
+  - title: Sign in with Linear
+    body: >-
+      Click **Sign in with Linear**. A new tab opens on Linear's own page: sign in
+      there and click **Authorize** to let this computer connect. You never type a
+      password here; Linear hands over a sign-in that is kept in the locked keys
+      file and renewed automatically.
+  - title: Test it and save
+    body: Click **Test it**, then **Save and turn on**.
+try_prompt: What issues are assigned to me in Linear, and which is most urgent?
+keywords: [linear, issues, tickets, projects, tasks]

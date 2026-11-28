@@ -1,0 +1,79 @@
+# The reference filesystem MCP server.
+#
+# Every rule names an exact tool. `adopt` writes only the ones that matched a
+# tool the server actually advertised, and reports the rest, because a pack
+# written against last year's release must not quietly classify nothing.
+#
+# Deliberately not globs. A pattern like `*__{read,list}_*` matches one naming
+# convention, so it misses `readFile` and `read-file`, and where it does match
+# it overrides the gateway's own classification -- including its refusal to
+# believe a server that marks its own delete tool read-only.
+name: filesystem
+label: Filesystem MCP server
+detect:
+  - "@modelcontextprotocol/server-filesystem"
+  - mcp-server-filesystem
+  - server-filesystem
+
+# The argument every call here is bounded by. `adopt` substitutes the
+# directory being adopted into, so the written policy carries a real absolute
+# path a reviewer can read.
+path_bound: true
+
+tools:
+  # Reading runs freely inside the folders it was given, and is blocked
+  # outside them by the toolbox itself, with plain words to the AI -- not
+  # passed on for the server to refuse, which read as the server failing.
+  read_file: { effect: read, decision: allow, on_violation: deny, paths: [path] }
+  read_text_file: { effect: read, decision: allow, on_violation: deny, paths: [path] }
+  read_media_file: { effect: read, decision: allow, on_violation: deny, paths: [path] }
+  read_multiple_files: { effect: read, decision: allow, on_violation: deny, paths: ["paths[]"] }
+  list_directory: { effect: read, decision: allow, on_violation: deny, paths: [path] }
+  list_directory_with_sizes: { effect: read, decision: allow, on_violation: deny, paths: [path] }
+  directory_tree: { effect: read, decision: allow, on_violation: deny, paths: [path] }
+  search_files: { effect: read, decision: allow, on_violation: deny, paths: [path] }
+  get_file_info: { effect: read, decision: allow, on_violation: deny, paths: [path] }
+  list_allowed_directories: { effect: read, decision: allow }
+
+  # A change asks a person first, and only inside the folder it was given.
+  # Outside that folder it is blocked outright. This is what "Protect me now"
+  # promises -- changing or deleting a file waits for your OK -- and the
+  # gateway's default for a write, so a ready-made rule never quietly loosens
+  # it. (An earlier version let writes inside the folder run unasked and set
+  # `unknown_args: deny`, which refused every real write because `content`,
+  # `edits` and `dryRun` are not paths; a person approving the call sees all
+  # of its arguments, so they are left unbounded here.)
+  write_file:
+    effect: write
+    decision: approve
+    on_violation: deny
+    paths: [path]
+  edit_file:
+    effect: write
+    decision: approve
+    on_violation: deny
+    paths: [path]
+  create_directory:
+    effect: write
+    decision: approve
+    on_violation: deny
+    paths: [path]
+  append_file:
+    effect: write
+    decision: approve
+    on_violation: deny
+    paths: [path]
+  copy_file:
+    effect: write
+    decision: approve
+    on_violation: deny
+    # Both ends: copying a file in from outside the folder reads it, and
+    # copying one out writes outside it.
+    paths: [source, destination]
+  move_file:
+    effect: write
+    decision: approve
+    on_violation: deny
+    # Both ends: moving a file out of the folder is as much an escape as
+    # writing one outside it.
+    paths: [source, destination]

@@ -1,0 +1,39 @@
+# Verified 2026-11-21: https://mcp.sentry.dev/mcp answers Streamable HTTP with
+# a 401 pointing at OAuth metadata; dynamic client registration at
+# https://mcp.sentry.dev/oauth/register. No pack.
+id: sentry
+name: Sentry
+category: developer
+summary: Lets the AI look at errors and issues in your Sentry projects.
+description: >-
+  After you sign in, the AI can search and read errors, issues and releases in
+  the Sentry organisations you choose. Once protection is on, changing an
+  issue (resolving or assigning it) asks you first.
+publisher: { name: Sentry, official: true }
+homepage: https://github.com/getsentry/toolkit
+registry_name: io.github.getsentry/sentry-mcp
+variants:
+  - id: hosted
+    label: Sentry's hosted service
+    summary: Nothing to install. Sign in with your Sentry account.
+    launch:
+      transport: http
+      url: https://mcp.sentry.dev/mcp
+      oauth: true
+fields: []
+guide:
+  - title: Sign in with Sentry
+    body: >-
+      Click **Sign in with Sentry**. A new tab opens on Sentry's own page: sign in
+      there and click **Approve** to let this computer connect. You never type a
+      password here; Sentry hands over a sign-in that is kept in the locked keys
+      file and renewed automatically.
+  - title: Pick the organisation and permissions
+    body: >-
+      Sentry shows which organisation to connect and what the AI may do. Pick
+      only the organisation you need and leave write permissions off unless
+      you want the AI to change issues.
+  - title: Test it and save
+    body: Click **Test it**, then **Save and turn on**.
+try_prompt: What are the most frequent unresolved errors in my Sentry project this week?
+keywords: [sentry, errors, crashes, monitoring, bugs]

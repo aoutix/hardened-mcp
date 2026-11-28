@@ -1,0 +1,14 @@
+# The reference time MCP server (mcp-server-time).
+#
+# Tool names from a real run: catalog/fixtures/time.tools.json. Nothing here
+# touches a file or the network.
+name: time
+label: Time MCP server
+detect:
+  - mcp-server-time
+  - mcp/time
+
+tools:
+  get_current_time: { effect: read, decision: allow }
+  convert_time: { effect: read, decision: allow }
+  get_time_ago: { effect: read, decision: allow }

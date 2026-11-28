@@ -1,0 +1,29 @@
+# The reference git MCP server (mcp-server-git).
+#
+# Tool names from a real run: catalog/fixtures/git.tools.json. Looking at the
+# repository runs freely; anything that changes it waits for a person.
+name: git
+label: Git MCP server
+detect:
+  # Followed by a space, @ or ==, so "mcp-server-github" is not taken for it.
+  - "mcp-server-git "
+  - "mcp-server-git@"
+  - "mcp-server-git=="
+
+tools:
+  git_status: { effect: read, decision: allow }
+  git_diff: { effect: read, decision: allow }
+  git_diff_staged: { effect: read, decision: allow }
+  git_diff_unstaged: { effect: read, decision: allow }
+  git_log: { effect: read, decision: allow }
+  git_show: { effect: read, decision: allow }
+  git_branch: { effect: read, decision: allow }
+  git_remote: { effect: read, decision: allow }
+
+  git_add: { effect: write, decision: approve }
+  git_commit: { effect: write, decision: approve }
+  git_create_branch: { effect: write, decision: approve }
+  git_checkout: { effect: write, decision: approve }
+  git_merge: { effect: write, decision: approve }
+  # Throws away work that was not committed.
+  git_reset: { effect: destructive, decision: approve }

@@ -1,0 +1,47 @@
+# Verified 2026-11-21: npm @modelcontextprotocol/server-memory 2.2.1, run
+# locally; tool list in fixtures/memory.tools.json.
+id: memory
+name: Memory
+category: knowledge
+summary: Gives the AI a notebook on this computer, so it can remember things between conversations.
+description: >-
+  The AI can write down facts (people, projects, preferences) and look them up
+  later. Everything is kept in one file on this computer. Looking things up
+  runs freely. Once protection is on, changes (adding or deleting notes) ask
+  you first.
+publisher: { name: Model Context Protocol, official: true }
+homepage: https://github.com/modelcontextprotocol/servers/tree/main/src/memory
+requires: [node]
+variants:
+  - id: local
+    label: On this computer
+    launch:
+      transport: stdio
+      command: npx
+      args: ["-y", "@modelcontextprotocol/server-memory"]
+      env:
+        MEMORY_FILE_PATH: "{{fields.memory_file}}"
+    fields: [memory_file]
+    requires: [node]
+fields:
+  - id: memory_file
+    kind: text
+    label: Where to keep the notebook
+    help: A file on this computer. The default is fine for most people.
+    default: "~/mcp-memory.jsonl"
+    required: true
+    technical: MEMORY_FILE_PATH
+guide:
+  - title: Choose where the notebook lives
+    body: >-
+      The AI's notes are saved in one file. The suggested place, in your home
+      folder, is fine. Change it only if you want the file somewhere else.
+  - title: Test it and save
+    body: >-
+      Click **Test it**, then **Save and turn on**. Looking things up runs
+      freely. Once protection is on, changes ask you first.
+pack: memory
+try_prompt: Remember that I prefer short answers, then tell me what you remember about me.
+keywords: [memory, remember, notes, knowledge graph, server-memory]
+# Test it reads the notebook once, so a place it can't use shows up now.
+check: { tool: read_graph, args: {} }

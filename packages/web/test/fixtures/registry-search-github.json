@@ -1,0 +1,274 @@
+{
+ "servers": [
+  {
+   "server": {
+    "name": "ai.agentapigate/github",
+    "description": "GitHub tools through our gateway",
+    "version": "1.0.0",
+    "remotes": [
+     {
+      "type": "streamable-http",
+      "url": "https://gate.example/github/mcp",
+      "headers": [
+       {
+        "name": "Authorization",
+        "isSecret": true,
+        "isRequired": true,
+        "description": "Your GitHub token"
+       }
+      ]
+     }
+    ]
+   },
+   "_meta": {
+    "io.modelcontextprotocol.registry/official": {
+     "status": "active",
+     "isLatest": true
+    }
+   }
+  },
+  {
+   "server": {
+    "name": "ai.agentapihub/github",
+    "description": "GitHub tools through our gateway",
+    "version": "1.0.0",
+    "remotes": [
+     {
+      "type": "streamable-http",
+      "url": "https://gate.example/github/mcp",
+      "headers": [
+       {
+        "name": "Authorization",
+        "isSecret": true,
+        "isRequired": true,
+        "description": "Your GitHub token"
+       }
+      ]
+     }
+    ]
+   },
+   "_meta": {
+    "io.modelcontextprotocol.registry/official": {
+     "status": "active",
+     "isLatest": true
+    }
+   }
+  },
+  {
+   "server": {
+    "name": "ai.smithery/smithery-ai-github",
+    "description": "GitHub",
+    "version": "1.0.0",
+    "remotes": [
+     {
+      "type": "streamable-http",
+      "url": "https://server.smithery.ai/github/mcp",
+      "headers": [
+       {
+        "name": "Authorization",
+        "isSecret": true,
+        "isRequired": true,
+        "description": "Your GitHub token"
+       }
+      ]
+     }
+    ]
+   },
+   "_meta": {
+    "io.modelcontextprotocol.registry/official": {
+     "status": "active",
+     "isLatest": true
+    }
+   }
+  },
+  {
+   "server": {
+    "name": "ai.smithery/github-issues",
+    "description": "GitHub issues",
+    "version": "1.0.0",
+    "remotes": [
+     {
+      "type": "streamable-http",
+      "url": "https://server.smithery.ai/gh-issues/mcp",
+      "headers": [
+       {
+        "name": "Authorization",
+        "isSecret": true,
+        "isRequired": true,
+        "description": "Your GitHub token"
+       }
+      ]
+     }
+    ]
+   },
+   "_meta": {
+    "io.modelcontextprotocol.registry/official": {
+     "status": "active",
+     "isLatest": true
+    }
+   }
+  },
+  {
+   "server": {
+    "name": "ai.smithery/github-prs",
+    "description": "GitHub pull requests",
+    "version": "1.0.0",
+    "remotes": [
+     {
+      "type": "streamable-http",
+      "url": "https://server.smithery.ai/gh-prs/mcp",
+      "headers": [
+       {
+        "name": "Authorization",
+        "isSecret": true,
+        "isRequired": true,
+        "description": "Your GitHub token"
+       }
+      ]
+     }
+    ]
+   },
+   "_meta": {
+    "io.modelcontextprotocol.registry/official": {
+     "status": "active",
+     "isLatest": true
+    }
+   }
+  },
+  {
+   "server": {
+    "name": "ai.smithery/github-actions",
+    "description": "GitHub actions",
+    "version": "1.0.0",
+    "remotes": [
+     {
+      "type": "streamable-http",
+      "url": "https://server.smithery.ai/gh-actions/mcp",
+      "headers": [
+       {
+        "name": "Authorization",
+        "isSecret": true,
+        "isRequired": true,
+        "description": "Your GitHub token"
+       }
+      ]
+     }
+    ]
+   },
+   "_meta": {
+    "io.modelcontextprotocol.registry/official": {
+     "status": "active",
+     "isLatest": true
+    }
+   }
+  },
+  {
+   "server": {
+    "name": "io.github.0bkevin/cinve",
+    "description": "Cinema listings",
+    "version": "1.0.0",
+    "packages": [
+     {
+      "registryType": "npm",
+      "identifier": "cinve",
+      "version": "1.0.0",
+      "transport": {
+       "type": "stdio"
+      },
+      "environmentVariables": []
+     }
+    ]
+   },
+   "_meta": {
+    "io.modelcontextprotocol.registry/official": {
+     "status": "active",
+     "isLatest": true
+    }
+   }
+  },
+  {
+   "server": {
+    "name": "io.github.06ketan/substack-ops",
+    "description": "Substack tools",
+    "version": "1.0.0",
+    "packages": [
+     {
+      "registryType": "npm",
+      "identifier": "substack-ops",
+      "version": "1.0.0",
+      "transport": {
+       "type": "stdio"
+      },
+      "environmentVariables": []
+     }
+    ]
+   },
+   "_meta": {
+    "io.modelcontextprotocol.registry/official": {
+     "status": "active",
+     "isLatest": true
+    }
+   }
+  },
+  {
+   "server": {
+    "name": "io.github.github/github-mcp-server",
+    "description": "GitHub's official MCP Server",
+    "version": "1.0.0",
+    "remotes": [
+     {
+      "type": "streamable-http",
+      "url": "https://api.githubcopilot.com/mcp/",
+      "headers": [
+       {
+        "name": "Authorization",
+        "isSecret": true,
+        "isRequired": true,
+        "description": "Your GitHub token"
+       }
+      ]
+     }
+    ]
+   },
+   "_meta": {
+    "io.modelcontextprotocol.registry/official": {
+     "status": "active",
+     "isLatest": true
+    }
+   }
+  },
+  {
+   "server": {
+    "name": "io.github.someone/github-helper",
+    "description": "Helps with GitHub",
+    "version": "1.0.0",
+    "packages": [
+     {
+      "registryType": "npm",
+      "identifier": "gh-helper",
+      "version": "1.0.0",
+      "transport": {
+       "type": "stdio"
+      },
+      "environmentVariables": [
+       {
+        "name": "GITHUB_TOKEN",
+        "isSecret": true,
+        "isRequired": true
+       }
+      ]
+     }
+    ]
+   },
+   "_meta": {
+    "io.modelcontextprotocol.registry/official": {
+     "status": "active",
+     "isLatest": true
+    }
+   }
+  }
+ ],
+ "metadata": {
+  "count": 10
+ }
+}

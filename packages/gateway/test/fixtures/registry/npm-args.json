@@ -1,0 +1,52 @@
+{
+  "server": {
+    "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+    "name": "ai.aquex/stage1",
+    "description": "Stage1 Inspector — local website capture, evidence views and design comparison",
+    "version": "0.8.0",
+    "websiteUrl": "https://aquex.ai/products/stage1",
+    "packages": [
+      {
+        "registryType": "npm",
+        "identifier": "@aquex/stage1",
+        "version": "0.8.0",
+        "runtimeHint": "npx",
+        "transport": {
+          "type": "stdio"
+        },
+        "runtimeArguments": [
+          {
+            "type": "positional",
+            "value": "-y"
+          },
+          {
+            "type": "positional",
+            "value": "--package"
+          }
+        ],
+        "packageArguments": [
+          {
+            "type": "positional",
+            "value": "stage1-mcp"
+          },
+          {
+            "description": "Absolute writable output root",
+            "isRequired": true,
+            "format": "filepath",
+            "type": "named",
+            "name": "--out"
+          }
+        ]
+      }
+    ]
+  },
+  "_meta": {
+    "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-11-17T14:13:18.511558Z",
+      "publishedAt": "2026-11-17T14:13:18.511558Z",
+      "updatedAt": "2026-11-17T14:13:18.511558Z",
+      "isLatest": true
+    }
+  }
+}

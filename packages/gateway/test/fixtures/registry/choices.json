@@ -1,0 +1,61 @@
+{
+  "server": {
+    "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+    "name": "ai.zendiq/mcp",
+    "description": "Solana swap safety for agents: free token screen, $0.01 swap verdict, $0.02 built swap via x402.",
+    "title": "ZendIQ",
+    "repository": {
+      "url": "https://github.com/ZendIQ/ZendIQ-Agent-API",
+      "source": "github"
+    },
+    "version": "1.0.6",
+    "websiteUrl": "https://zendiq.ai/agents/",
+    "packages": [
+      {
+        "registryType": "npm",
+        "identifier": "@zendiq/mcp",
+        "version": "1.0.6",
+        "transport": {
+          "type": "stdio"
+        },
+        "environmentVariables": [
+          {
+            "description": "Payment network: mainnet (default) or devnet. The free screen tool needs no payment.",
+            "format": "string",
+            "default": "mainnet",
+            "choices": [
+              "mainnet",
+              "devnet"
+            ],
+            "name": "ZENDIQ_AGENT_NETWORK"
+          },
+          {
+            "description": "Folder holding payer-mainnet.key.json (any file solana-keygen writes) and the budget ledger. Defaults to ~/.zendiq. Never inside the npm cache.",
+            "format": "filepath",
+            "name": "AGENT_STATE_DIR"
+          },
+          {
+            "description": "Spend-ceiling ledger every payment is reserved against. Defaults to <state dir>/budget-<network>.json, created by: npx -y @zendiq/mcp budget init 1.00",
+            "format": "filepath",
+            "name": "ZENDIQ_AGENT_BUDGET_FILE"
+          },
+          {
+            "description": "Devnet only: path to a Solana keypair JSON file holding devnet USDC.",
+            "format": "filepath",
+            "isSecret": true,
+            "name": "ZENDIQ_AGENT_KEYPAIR"
+          }
+        ]
+      }
+    ]
+  },
+  "_meta": {
+    "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-11-09T10:47:30.536436Z",
+      "publishedAt": "2026-11-09T10:47:30.536436Z",
+      "updatedAt": "2026-11-09T10:47:30.536436Z",
+      "isLatest": true
+    }
+  }
+}

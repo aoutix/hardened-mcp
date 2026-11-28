@@ -1,0 +1,96 @@
+name: Release
+
+# Tag-gated, because publishing a security gateway by hand from a laptop is the
+# wrong default: what reaches npm should be what CI built from a commit anyone
+# can go and read.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Pack and verify without publishing"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  # For npm trusted publishing, which signs the provenance attestation.
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: npm
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.x
+          registry-url: https://registry.npmjs.org
+          cache: npm
+
+      # Trusted publishing (npm checks this workflow's GitHub identity instead
+      # of a stored token) needs npm 11.5.1 or newer; Node 22 ships npm 10.
+      # With no NPM_TOKEN secret set, publishing goes through trusted
+      # publishing; with one set, the token is used. Provenance is signed
+      # either way, from this job's id-token.
+      - run: npm install -g npm@^11.5.1
+
+      - run: npm ci
+      - run: npm run build
+      - run: npm run typecheck
+      - run: npm test
+
+      # Every package, not just the gateway. Checking one of five let the
+      # others publish whatever their own manifest happened to say, which is
+      # how a release goes out with four packages at one version and one at
+      # another -- and the internal deps are pinned exactly, so the mismatch
+      # surfaces as an install failure for whoever installs next.
+      - name: Check the tag matches every version being published
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME#v}"
+          bad=0
+          for pkg in core scanner gateway web cli; do
+            version="$(node -p "require('./packages/$pkg/package.json').version")"
+            if [ "$tag" != "$version" ]; then
+              echo "packages/$pkg is at $version, but the tag says $tag" >&2
+              bad=1
+            fi
+          done
+          if [ "$bad" != "0" ]; then
+            echo "Refusing to publish a partial version set." >&2
+            exit 1
+          fi
+
+      - name: Publish in dependency order
+        # Internal deps are pinned to exact versions, so an out-of-order publish
+        # fails rather than resolving against something stale. The order is the
+        # dependency graph, leaves first: core has no internal deps; scanner
+        # needs core; gateway needs both; web needs the gateway; and hmcp (cli)
+        # needs web, so it goes last. Publishing hmcp before web would leave
+        # `npx hmcp` broken for everyone until web was up.
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          DRY: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && '--dry-run' || '' }}
+        run: |
+          set -euo pipefail
+          for pkg in core scanner gateway web cli; do
+            name="$(node -p "require('./packages/$pkg/package.json').name")"
+            version="$(node -p "require('./packages/$pkg/package.json').version")"
+            echo "::group::publish $name@$version"
+            # Re-runnable. A publish that fails part-way through leaves some
+            # packages up, and npm refuses to republish a version -- so a
+            # second attempt used to fail on the first package rather than
+            # finishing the job. A version already on the registry is the
+            # outcome this step wanted.
+            if npm view "$name@$version" version >/dev/null 2>&1; then
+              echo "$name@$version is already published; nothing to do."
+            else
+              npm publish -w "./packages/$pkg" --provenance --access public $DRY
+            fi
+            echo "::endgroup::"
+          done

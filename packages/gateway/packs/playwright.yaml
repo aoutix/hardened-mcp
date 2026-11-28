@@ -1,0 +1,41 @@
+# Microsoft's Playwright MCP server (@playwright/mcp).
+#
+# Tool names from a real run: catalog/fixtures/playwright.tools.json. Looking
+# at the page runs freely. Anything that acts on a page -- clicking, typing,
+# going somewhere -- waits for a person, because a browser can be signed in
+# to things and a click can buy, send or delete. Running code in the page and
+# uploading a file from this computer are the strongest of those.
+name: playwright
+label: Playwright MCP server
+detect:
+  - "@playwright/mcp"
+  - mcr.microsoft.com/playwright/mcp
+
+tools:
+  browser_snapshot: { effect: read, decision: allow }
+  browser_take_screenshot: { effect: read, decision: allow }
+  browser_console_messages: { effect: read, decision: allow }
+  browser_network_requests: { effect: read, decision: allow }
+  browser_network_request: { effect: read, decision: allow }
+  browser_find: { effect: read, decision: allow }
+  browser_wait_for: { effect: read, decision: allow }
+
+  browser_navigate: { effect: write, decision: approve }
+  browser_navigate_back: { effect: write, decision: approve }
+  browser_click: { effect: write, decision: approve }
+  browser_type: { effect: write, decision: approve }
+  browser_press_key: { effect: write, decision: approve }
+  browser_fill_form: { effect: write, decision: approve }
+  browser_select_option: { effect: write, decision: approve }
+  browser_hover: { effect: write, decision: approve }
+  browser_drag: { effect: write, decision: approve }
+  browser_drop: { effect: write, decision: approve }
+  browser_handle_dialog: { effect: write, decision: approve }
+  browser_tabs: { effect: write, decision: approve }
+  browser_resize: { effect: write, decision: approve }
+  browser_emulate_media: { effect: write, decision: approve }
+  browser_close: { effect: write, decision: approve }
+
+  browser_evaluate: { effect: destructive, decision: approve }
+  browser_run_code_unsafe: { effect: destructive, decision: approve }
+  browser_file_upload: { effect: destructive, decision: approve }

@@ -1,0 +1,45 @@
+# Verified 2026-11-21: https://mcp.supabase.com/mcp answers Streamable HTTP
+# with a 401 pointing at OAuth metadata (also with ?read_only=true); dynamic
+# client registration at api.supabase.com/platform/oauth/apps/register.
+# read_only per the supabase-community/supabase-mcp README. No pack.
+id: supabase
+name: Supabase
+category: data
+summary: Lets the AI look at your Supabase projects and databases, read-only unless you choose otherwise.
+description: >-
+  After you sign in, the AI can list your Supabase projects, read table
+  structures and run queries. With **Only look** on, Supabase itself refuses
+  any change. Use a development project rather than one with real customer data.
+publisher: { name: Supabase, official: true }
+homepage: https://supabase.com/docs/guides/ai-tools/mcp
+registry_name: com.supabase/mcp
+variants:
+  - id: hosted
+    label: Supabase's hosted service
+    summary: Nothing to install. Sign in with your Supabase account.
+    launch:
+      transport: http
+      url: "https://mcp.supabase.com/mcp?read_only={{fields.read_only}}"
+      oauth: true
+    fields: [read_only]
+fields:
+  - id: read_only
+    kind: toggle
+    label: Only let the AI look, not change anything
+    default: true
+    technical: read_only
+guide:
+  - title: Keep "only look" on
+    body: >-
+      Leave **Only let the AI look** switched on to start. Supabase recommends
+      connecting the AI to a development project, not one with real data.
+  - title: Sign in with Supabase
+    body: >-
+      Click **Sign in with Supabase**. A new tab opens on Supabase's own page: sign in
+      there and click **Authorize** to let this computer connect. You never type a
+      password here; Supabase hands over a sign-in that is kept in the locked keys
+      file and renewed automatically.
+  - title: Test it and save
+    body: Click **Test it**, then **Save and turn on**.
+try_prompt: List my Supabase projects and the tables in the first one.
+keywords: [supabase, database, postgres, sql, backend]

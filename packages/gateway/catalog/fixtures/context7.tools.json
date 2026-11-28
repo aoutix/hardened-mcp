@@ -1,0 +1,51 @@
+{
+  "id": "context7",
+  "capturedAt": "2026-11-23T17:04:40.017Z",
+  "ran": {
+    "transport": "http",
+    "url": "https://mcp.context7.com/mcp"
+  },
+  "server": {
+    "name": "Context7",
+    "title": "Context7",
+    "icons": [
+      {
+        "src": "https://context7.com/context7-icon-green.svg",
+        "mimeType": "image/svg+xml",
+        "sizes": [
+          "any"
+        ]
+      },
+      {
+        "src": "https://context7.com/context7-icon-green.png",
+        "mimeType": "image/png",
+        "sizes": [
+          "512x512"
+        ]
+      }
+    ],
+    "version": "4.7.3",
+    "websiteUrl": "https://context7.com",
+    "description": "Context7 provides up-to-date documentation and code examples for libraries and frameworks."
+  },
+  "tools": [
+    {
+      "name": "query-docs",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "resolve-library-id",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    }
+  ]
+}

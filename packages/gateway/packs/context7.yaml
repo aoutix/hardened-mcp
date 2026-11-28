@@ -1,0 +1,13 @@
+# Context7 (Upstash): up-to-date library documentation.
+#
+# Tool names from a real run against https://mcp.context7.com/mcp:
+# catalog/fixtures/context7.tools.json. Both tools look documentation up.
+name: context7
+label: Context7 MCP server
+detect:
+  - "@upstash/context7-mcp"
+  - mcp.context7.com
+
+tools:
+  resolve-library-id: { effect: read, decision: allow }
+  query-docs: { effect: read, decision: allow }

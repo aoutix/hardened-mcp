@@ -1,0 +1,14 @@
+# The reference fetch MCP server (mcp-server-fetch).
+#
+# Tool names from a real run: catalog/fixtures/fetch.tools.json. Fetching a
+# page reads it, but the address is chosen by the AI and can carry anything
+# it has seen in the query string, so it waits for a person rather than
+# running freely. A remembered approval covers the sites someone trusts.
+name: fetch
+label: Fetch MCP server
+detect:
+  - mcp-server-fetch
+  - mcp/fetch
+
+tools:
+  fetch: { effect: read, decision: approve }

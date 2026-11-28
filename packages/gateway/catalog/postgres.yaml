@@ -1,0 +1,66 @@
+# Verified 2026-11-21: the reference @modelcontextprotocol/server-postgres is
+# deprecated on npm ("Archived and unmaintained"). Postgres MCP Pro (PyPI
+# postgres-mcp 0.3.0, crystaldba/postgres-mcp) is used instead: env
+# DATABASE_URI, --access-mode=restricted for read-only, per its README. Not
+# run (no database here), so no pack.
+id: postgres
+name: Postgres database
+category: data
+summary: Lets the AI look at a Postgres database and run queries, read-only unless you choose otherwise.
+description: >-
+  The AI can list tables, read the structure of your database and run SQL.
+  In **Read only** mode the database itself refuses any change. Once protection
+  is on, every tool asks you first until you decide otherwise.
+publisher: { name: Crystal DBA, official: false }
+homepage: https://github.com/crystaldba/postgres-mcp
+requires: [uv]
+variants:
+  - id: local
+    label: On this computer
+    launch:
+      transport: stdio
+      command: uvx
+      args: ["postgres-mcp", "--access-mode={{fields.access}}"]
+      env:
+        DATABASE_URI: { field: database_url }
+    fields: [database_url, access]
+    requires: [uv]
+fields:
+  - id: database_url
+    kind: secret
+    label: Database address (connection string)
+    help: It looks like postgresql://user:password@host:5432/database. It contains a password, so it is kept locked.
+    placeholder: postgresql://user:password@localhost:5432/mydb
+    required: true
+    technical: DATABASE_URI
+    validate:
+      pattern: "^postgres(ql)?://\\S+$"
+      message: It should start with postgresql:// and have no spaces.
+  - id: access
+    kind: choice
+    label: What the AI may do
+    default: restricted
+    choices:
+      - { value: restricted, label: "Read only (recommended)" }
+      - { value: unrestricted, label: "Read and change data" }
+guide:
+  - title: Make sure "uv" is installed
+    body: >-
+      This server runs with a small free helper called **uv**. If this
+      computer doesn't have it, the yellow box above shows how to install it.
+      No yellow box means uv is already here.
+    link: { label: How to install uv, url: "https://docs.astral.sh/uv/getting-started/installation/" }
+  - title: Get the database address
+    body: >-
+      Ask whoever runs the database for a **connection string** for a user
+      that can only read, if possible. It looks like
+      `postgresql://user:password@host:5432/database`. Paste it into
+      **Database address**; it is stored in the locked keys file.
+  - title: Choose read only
+    body: >-
+      Leave **Read only** selected to start. The AI then cannot change any
+      data, even by mistake.
+  - title: Test it and save
+    body: Click **Test it**, then **Save and turn on**.
+try_prompt: List the tables in my database and describe what each one holds.
+keywords: [postgres, postgresql, database, sql, tables, data]

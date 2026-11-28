@@ -1,0 +1,47 @@
+# The GitHub MCP server.
+#
+# Reads are allowed, everything that changes a repository waits for a person,
+# and nothing here is classified as a read on the strength of its name alone.
+# Exact tool names only; `adopt` writes the ones that matched and reports the
+# rest.
+#
+# A tool this pack does not name is not thereby allowed: it falls to the
+# posture and to `on_unclassified`, which holds it for a human.
+name: github
+label: GitHub MCP server
+detect:
+  - "@modelcontextprotocol/server-github"
+  - github-mcp-server
+  - server-github
+
+tools:
+  get_file_contents: { effect: read, decision: allow }
+  search_repositories: { effect: read, decision: allow }
+  search_code: { effect: read, decision: allow }
+  search_issues: { effect: read, decision: allow }
+  search_users: { effect: read, decision: allow }
+  list_commits: { effect: read, decision: allow }
+  list_issues: { effect: read, decision: allow }
+  list_pull_requests: { effect: read, decision: allow }
+  get_issue: { effect: read, decision: allow }
+  get_pull_request: { effect: read, decision: allow }
+  get_pull_request_files: { effect: read, decision: allow }
+  get_pull_request_status: { effect: read, decision: allow }
+  get_pull_request_comments: { effect: read, decision: allow }
+  get_pull_request_reviews: { effect: read, decision: allow }
+  get_me: { effect: read, decision: allow }
+
+  create_or_update_file: { effect: write, decision: approve }
+  push_files: { effect: write, decision: approve }
+  create_issue: { effect: write, decision: approve }
+  add_issue_comment: { effect: write, decision: approve }
+  update_issue: { effect: write, decision: approve }
+  create_pull_request: { effect: write, decision: approve }
+  create_pull_request_review: { effect: write, decision: approve }
+  update_pull_request_branch: { effect: write, decision: approve }
+  create_branch: { effect: write, decision: approve }
+  create_repository: { effect: write, decision: approve }
+  fork_repository: { effect: write, decision: approve }
+
+  # Merging is not a write that can be taken back by writing again.
+  merge_pull_request: { effect: destructive, decision: approve }

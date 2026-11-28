@@ -1,0 +1,48 @@
+# Verified 2026-11-21: Figma's hosted server (https://mcp.figma.com/mcp)
+# refuses dynamic client registration (403) and only admits clients in
+# Figma's own catalog, so it is not offered. The desktop server is documented
+# at developers.figma.com/docs/figma-mcp-server/local-server-installation:
+# http://127.0.0.1:3845/mcp, Streamable HTTP, Dev or Full seat on a paid plan.
+# Not run (needs the Figma app), so no pack.
+id: figma
+name: Figma (desktop app)
+category: design
+summary: Lets the AI read the design you have open in the Figma desktop app.
+description: >-
+  With the Figma desktop app open, the AI can read the frames, styles and
+  components of your current design and turn them into code. It cannot change
+  your designs. It needs a Dev or Full seat on a paid Figma plan.
+publisher: { name: Figma, official: true }
+homepage: https://developers.figma.com/docs/figma-mcp-server/local-server-installation
+registry_name: com.figma.mcp/mcp
+variants:
+  - id: desktop
+    label: Figma desktop app on this computer
+    summary: Talks to the Figma app running on this computer.
+    launch:
+      transport: http
+      url: http://127.0.0.1:3845/mcp
+fields: []
+guide:
+  - title: Install and open the Figma desktop app
+    body: >-
+      This works with the **Figma desktop app**, not Figma in a web browser.
+      Install it if you have not, open it and sign in.
+    link: { label: Download Figma, url: "https://www.figma.com/downloads/" }
+  - title: Turn on the desktop MCP server
+    body: >-
+      Open any design file. With nothing selected, switch to **Dev Mode**
+      (the toggle in the toolbar, or press Shift+D). In the right sidebar,
+      find **MCP server** and click **Enable desktop MCP server**. A message
+      at the bottom confirms it is running.
+  - title: Allow this computer's own address
+    body: >-
+      The Figma app listens on an address on this computer (127.0.0.1).
+      Saving will ask you to allow connections to this computer's own
+      addresses; that is expected here.
+  - title: Test it and save
+    body: >-
+      Keep Figma open and click **Test it**, then **Save and turn on**. The
+      AI can only reach Figma while the app is open.
+try_prompt: Describe the frame I have selected in Figma and list its colours.
+keywords: [figma, design, ui, frames, components]

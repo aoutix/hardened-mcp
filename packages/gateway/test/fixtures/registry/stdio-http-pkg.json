@@ -1,0 +1,37 @@
+{
+  "server": {
+    "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+    "name": "ai.januaport/gateway",
+    "description": "The self-hosted governance layer between your AI agents and your business systems, on your rules.",
+    "title": "JanuaPort Gateway",
+    "version": "0.100.0",
+    "websiteUrl": "https://januaport.ai/anleitung/inbetriebnahme.md",
+    "packages": [
+      {
+        "registryType": "oci",
+        "identifier": "ghcr.io/januaport/januaport:0.100.0",
+        "transport": {
+          "type": "streamable-http",
+          "url": "http://localhost:8484/mcp"
+        },
+        "environmentVariables": [
+          {
+            "description": "Vault master key, 64 hex characters. Optional: if unset, the gateway generates one at first start and prints it once in the startup log. Keep it safe and set it explicitly in production. The admin password is set in the admin UI on first access, not through an environment variable.",
+            "format": "string",
+            "isSecret": true,
+            "name": "JNPT_MASTER_KEY"
+          }
+        ]
+      }
+    ]
+  },
+  "_meta": {
+    "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-11-20T10:54:08.995217Z",
+      "publishedAt": "2026-11-20T10:54:08.995217Z",
+      "updatedAt": "2026-11-20T10:54:08.995217Z",
+      "isLatest": true
+    }
+  }
+}

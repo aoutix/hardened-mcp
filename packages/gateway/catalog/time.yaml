@@ -1,0 +1,49 @@
+# Verified 2026-11-21: PyPI mcp-server-time 2026.11.18, run locally (pip copy
+# of the same version); tool list in fixtures/time.tools.json.
+id: time
+name: Time and time zones
+category: knowledge
+summary: Lets the AI tell the current time and convert between time zones.
+description: >-
+  The AI can find out the current time anywhere and convert times between
+  places. It reads nothing on your computer and sends nothing anywhere.
+publisher: { name: Model Context Protocol, official: true }
+homepage: https://github.com/modelcontextprotocol/servers/tree/main/src/time
+requires: [uv]
+variants:
+  - id: local
+    label: On this computer
+    launch:
+      transport: stdio
+      command: uvx
+      args: ["mcp-server-time", "--local-timezone", "{{fields.timezone}}"]
+    fields: [timezone]
+    requires: [uv]
+fields:
+  - id: timezone
+    kind: text
+    label: Your time zone
+    help: Written like Europe/London or America/New_York, with the capitals exactly as shown.
+    placeholder: Europe/London
+    required: true
+    validate:
+      pattern: "^[A-Za-z]+(/[A-Za-z0-9_+-]+){0,2}$|^UTC$"
+      message: Write it like Europe/London or America/New_York.
+guide:
+  - title: Make sure "uv" is installed
+    body: >-
+      This server runs with a small free helper called **uv**. If this
+      computer doesn't have it, the yellow box above shows how to install it.
+      No yellow box means uv is already here.
+    link: { label: How to install uv, url: "https://docs.astral.sh/uv/getting-started/installation/" }
+  - title: Type your time zone
+    body: >-
+      Type your time zone as a place name, for example **Europe/London**,
+      **America/New_York** or **Asia/Kolkata**. The list of names is on the
+      page linked below.
+    link: { label: List of time zone names, url: "https://en.wikipedia.org/wiki/List_of_tz_database_time_zones" }
+  - title: Test it and save
+    body: Click **Test it**, then **Save and turn on**.
+pack: time
+try_prompt: What time is it in Tokyo right now?
+keywords: [time, time zone, timezone, clock, date]

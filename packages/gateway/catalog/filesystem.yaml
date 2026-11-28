@@ -1,0 +1,48 @@
+# Verified 2026-11-21: npm @modelcontextprotocol/server-filesystem 2.4.0, run
+# locally; tool list in fixtures/filesystem.tools.json.
+id: filesystem
+name: Files on this computer
+category: files
+summary: Lets the AI read and edit files, but only inside the folders you choose.
+description: >-
+  The AI can list, read, search and edit files in the folders you pick here.
+  Reading runs freely. Once protection is on, changes ask you first; anything
+  outside the folders you chose is blocked.
+publisher: { name: Model Context Protocol, official: true }
+homepage: https://github.com/modelcontextprotocol/servers/tree/main/src/filesystem
+requires: [node]
+variants:
+  - id: local
+    label: On this computer
+    launch:
+      transport: stdio
+      command: npx
+      args: ["-y", "@modelcontextprotocol/server-filesystem", "{{...fields.folders}}"]
+    fields: [folders]
+    requires: [node]
+fields:
+  - id: folders
+    kind: folders
+    label: Folders the AI may use
+    help: Pick one or more folders. Start small, such as one project folder, rather than your whole home folder.
+    required: true
+guide:
+  - title: Choose the folders
+    body: >-
+      Click **Choose folders** and pick a folder the AI should be able to work in,
+      for example a project folder or a folder of notes. You can add more than
+      one. Avoid picking your whole home folder: the AI would then be able to
+      read every file you have.
+  - title: Test it
+    body: >-
+      Click **Test it**. You will see the list of things the AI can now do,
+      such as "read_file" and "write_file", and which of them will ask you
+      first. Nothing is saved yet.
+  - title: Save and turn on
+    body: >-
+      Click **Save and turn on**. Reading runs freely. Once protection is on,
+      changes ask you first; anything outside the folders you chose is blocked.
+pack: filesystem
+pack_within_field: folders
+try_prompt: List the files in my folder and tell me what each one is for.
+keywords: [filesystem, file system, files, folders, documents, read, write, disk]

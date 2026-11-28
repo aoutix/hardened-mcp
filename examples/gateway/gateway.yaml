@@ -1,0 +1,60 @@
+version: 1
+name: hmcp-gateway
+
+# The gateway sits between an agent and MCP servers you did not generate and may
+# not control. It applies the same policy, approvals, egress limits and audit log
+# that a generated server applies.
+policy: ./policy.yaml
+
+# An edit to policy.yaml is adopted without a restart, so narrowing an argument
+# bound takes effect on the next call rather than on the next deploy.
+#
+# All or nothing, and it fails closed: a file that does not parse or does not
+# validate leaves the previous policy enforcing, and a change to something this
+# process consumed at startup — egress, audit, tenant, approvals.store_path —
+# is refused in full and reported as needing a restart, rather than partly
+# applied. Every outcome is written to the audit log, adopted or not.
+#
+# Set false where policy must only ever change with a deployment.
+policy_reload: true
+
+upstreams:
+  # A local server started as a child process. It inherits nothing from the
+  # gateway's environment except what is named here, so the gateway's own
+  # credentials are not handed to every upstream.
+  #
+  # This one is the example server beside this file: six tools, two of which
+  # misbehave on purpose so the gateway has something to catch. The path is
+  # relative to where the gateway is started, and the README's commands are
+  # run from the repository root.
+  - name: notes
+    transport: stdio
+    command: node
+    args: ["examples/gateway/notes-server.mjs"]
+    pass_env: []
+
+  # Any stdio server works the same way. The reference "everything" server,
+  # for instance, fetched from npm the first time it runs:
+  # - name: everything
+  #   transport: stdio
+  #   command: npx
+  #   args: ["-y", "@modelcontextprotocol/server-everything"]
+  #   pass_env: []
+
+  # A remote server over Streamable HTTP. Its URL is checked against
+  # egress.allow and resolved against private address space before a connection
+  # is opened, so an upstream cannot point the gateway at an internal host.
+  # - name: tickets
+  #   transport: http
+  #   url: https://mcp.example.com/mcp
+  #   headers:
+  #     authorization: Bearer ${TICKETS_TOKEN}
+
+# What to do about an upstream tool whose description carries injected
+# instructions. `strip` replaces the text and keeps the tool usable, `deny`
+# hides the tool, `annotate` labels the text as untrusted and leaves it.
+on_injection: strip
+
+# Prefix tool names with `<server>__` so two upstreams cannot collide and the
+# audit log always says which server a call went to.
+namespace: true

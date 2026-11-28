@@ -1,0 +1,42 @@
+# Verified 2026-11-21: https://mcp.context7.com/mcp answers Streamable HTTP
+# without a key; tool list from a real run in fixtures/context7.tools.json.
+# Optional key as "Authorization: Bearer" per the upstash/context7 README.
+id: context7
+name: Context7 (library docs)
+category: developer
+summary: Lets the AI look up current documentation for programming libraries.
+description: >-
+  When the AI writes code, it can fetch up-to-date documentation for the
+  library it is using instead of guessing from memory. Your questions about a
+  library are sent to Context7. A free key is optional and raises the limits.
+publisher: { name: Upstash, official: true }
+homepage: https://github.com/upstash/context7
+registry_name: io.github.upstash/context7
+variants:
+  - id: hosted
+    label: Context7's hosted service
+    summary: Nothing to install.
+    launch:
+      transport: http
+      url: https://mcp.context7.com/mcp
+      headers:
+        Authorization: { field: api_key, prefix: "Bearer " }
+    fields: [api_key]
+fields:
+  - id: api_key
+    kind: secret
+    label: Your Context7 key
+    help: Leave empty to start. Add a free key later if you reach the free limit.
+    required: false
+    technical: Authorization
+guide:
+  - title: Decide whether you need a key
+    body: >-
+      Context7 works without a key. If you use it a lot, make a free key on
+      the Context7 dashboard and paste it below.
+    link: { label: Open the Context7 dashboard, url: "https://context7.com/dashboard" }
+  - title: Test it and save
+    body: Click **Test it**, then **Save and turn on**. Lookups only read, so they run freely.
+pack: context7
+try_prompt: Use Context7 to show me how to make a fetch request with a timeout in Node.js.
+keywords: [context7, upstash, docs, documentation, library, code, api]

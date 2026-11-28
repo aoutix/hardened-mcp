@@ -1,0 +1,46 @@
+{
+  "name": "hmcp",
+  "version": "0.1.0",
+  "description": "Command line for hardened-mcp: start the console, approvals, audit verification and policy inspection.",
+  "license": "SEE LICENSE IN LICENSE",
+  "author": "Aditya Das",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/aoutix/hardened-mcp.git",
+    "directory": "packages/cli"
+  },
+  "homepage": "https://github.com/aoutix/hardened-mcp#readme",
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "security",
+    "policy",
+    "gateway",
+    "audit"
+  ],
+  "type": "module",
+  "bin": {
+    "hmcp": "bin/hmcp.js"
+  },
+  "main": "./dist/index.js",
+  "files": [
+    "bin",
+    "dist",
+    "!dist/**/*.map",
+    "README.md",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "dependencies": {
+    "hmcp-core": "0.1.0",
+    "hmcp-scanner": "0.1.0",
+    "hmcp-web": "0.1.0",
+    "commander": "^15.0.0",
+    "yaml": "^2.7.0"
+  }
+}

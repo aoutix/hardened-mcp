@@ -1,0 +1,33 @@
+{
+  "server": {
+    "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+    "name": "ai.contentsweep/production-readiness-inspector",
+    "description": "Static Python, FastAPI, Docker and Actions checks. Python 3.12 on arm64 macOS or x86_64 Linux.",
+    "title": "Inspector",
+    "repository": {
+      "url": "https://github.com/founder-sweep/production-readiness-inspector",
+      "source": "github"
+    },
+    "version": "1.0.0",
+    "websiteUrl": "https://inspector.contentsweep.ai/",
+    "packages": [
+      {
+        "registryType": "mcpb",
+        "identifier": "https://github.com/founder-sweep/production-readiness-inspector/releases/download/mcpb-v1.0.0/contentsweep-production-readiness-inspector-1.0.0.mcpb",
+        "fileSha256": "4b476f669afa03b62b48d64ff1e46e338de7765d0246bcac1e0bb6cc3f31629b",
+        "transport": {
+          "type": "stdio"
+        }
+      }
+    ]
+  },
+  "_meta": {
+    "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-11-20T21:33:52.625362Z",
+      "publishedAt": "2026-11-20T21:33:52.625362Z",
+      "updatedAt": "2026-11-20T21:33:52.625362Z",
+      "isLatest": true
+    }
+  }
+}

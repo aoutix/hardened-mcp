@@ -1,0 +1,41 @@
+# Verified 2026-11-21: https://mcp.atlassian.com/v2/mcp (the README's
+# recommended endpoint) answers Streamable HTTP with a 401 pointing at OAuth
+# metadata; dynamic client registration at auth.atlassian.com/.../dcr/register.
+# No pack.
+id: atlassian
+name: Jira and Confluence (Atlassian)
+category: productivity
+summary: Lets the AI search and read your Jira issues and Confluence pages, and edit them when you say yes.
+description: >-
+  After you sign in, the AI can search Jira issues and Confluence pages you
+  can see. Once protection is on, creating or editing issues and pages asks you first. Your
+  Atlassian administrator may need to allow the connection first.
+publisher: { name: Atlassian, official: true }
+homepage: https://github.com/atlassian/atlassian-mcp-server
+registry_name: com.atlassian/atlassian-mcp-server
+variants:
+  - id: hosted
+    label: Atlassian's hosted service
+    summary: Nothing to install. Sign in with your Atlassian account.
+    launch:
+      transport: http
+      url: https://mcp.atlassian.com/v2/mcp
+      oauth: true
+fields: []
+guide:
+  - title: Sign in with Atlassian
+    body: >-
+      Click **Sign in with Jira and Confluence (Atlassian)**. A new tab opens on Atlassian's own page: sign in
+      there and click **Accept** to let this computer connect. You never type a
+      password here; Atlassian hands over a sign-in that is kept in the locked keys
+      file and renewed automatically.
+  - title: Pick your site
+    body: >-
+      If you belong to more than one Atlassian site, choose the one the AI
+      should see. If Atlassian says your organisation has not allowed this,
+      ask your administrator to allow the Atlassian MCP server.
+    link: { label: "Atlassian's setup help", url: "https://support.atlassian.com/atlassian-rovo-mcp-server/docs/getting-started-with-the-atlassian-remote-mcp-server/" }
+  - title: Test it and save
+    body: Click **Test it**, then **Save and turn on**.
+try_prompt: Find the open Jira issues assigned to me and summarise each in one line.
+keywords: [jira, confluence, atlassian, issues, wiki, tickets]

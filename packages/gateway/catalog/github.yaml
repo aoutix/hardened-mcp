@@ -1,0 +1,103 @@
+# Verified 2026-11-21 against github/github-mcp-server README and
+# docs/remote-server.md: image ghcr.io/github/github-mcp-server (env
+# GITHUB_PERSONAL_ACCESS_TOKEN, GITHUB_READ_ONLY); hosted
+# https://api.githubcopilot.com/mcp/ answers Streamable HTTP with a 401 and
+# OAuth metadata, but github.com offers no dynamic client registration, so the
+# hosted variant uses the same personal token as a Bearer header (documented).
+# `/readonly` restricts the hosted toolset to reading. No pack: no run with a
+# real token was possible, so the tool names are not verified.
+id: github
+name: GitHub
+category: developer
+summary: Lets the AI read your GitHub code, issues and pull requests, and make changes when you say yes.
+description: >-
+  The AI can look through repositories, issues and pull requests that your key
+  allows. The key you create below decides what it can reach: start with
+  read-only access to a few repositories. Once protection is on, anything that
+  changes GitHub asks you first. Your key is kept in the locked keys file, never in a settings
+  file.
+publisher: { name: GitHub, official: true }
+homepage: https://github.com/github/github-mcp-server
+registry_name: io.github.github/github-mcp-server
+variants:
+  - id: hosted
+    label: GitHub's hosted service
+    summary: Nothing to install. Your computer talks to GitHub directly.
+    launch:
+      transport: http
+      url: "https://api.githubcopilot.com/mcp/{{fields.access}}"
+      headers:
+        Authorization: { field: token, prefix: "Bearer " }
+    fields: [token, access]
+  - id: local
+    label: On this computer (Docker)
+    summary: Runs GitHub's server in Docker on this computer.
+    launch:
+      transport: stdio
+      command: docker
+      args: ["run", "-i", "--rm", "-e", "GITHUB_PERSONAL_ACCESS_TOKEN", "-e", "GITHUB_READ_ONLY", "ghcr.io/github/github-mcp-server"]
+      env:
+        GITHUB_PERSONAL_ACCESS_TOKEN: { field: token }
+        GITHUB_READ_ONLY: "{{fields.read_only}}"
+    fields: [token, read_only]
+    requires: [docker]
+fields:
+  - id: token
+    kind: secret
+    label: Your GitHub key
+    help: A fine-grained personal access token. It starts with github_pat_.
+    placeholder: github_pat_...
+    required: true
+    technical: GITHUB_PERSONAL_ACCESS_TOKEN
+    validate:
+      pattern: "^(github_pat_[A-Za-z0-9_]{20,}|ghp_[A-Za-z0-9]{30,})$"
+      message: A GitHub key starts with github_pat_ (or ghp_ for an older kind) and has no spaces.
+  - id: access
+    kind: choice
+    label: What the AI may do
+    default: readonly
+    choices:
+      - { value: readonly, label: "Only look (recommended to start)" }
+      - { value: "", label: "Look and make changes (each change asks you first)" }
+  - id: read_only
+    kind: toggle
+    label: Only let the AI look, not change anything
+    default: true
+    technical: GITHUB_READ_ONLY
+guide:
+  - title: Open GitHub's key page
+    body: >-
+      Click the button below. GitHub opens the page for a new
+      **fine-grained personal access token**. Sign in if it asks.
+    link: { label: "Open GitHub's key page", url: "https://github.com/settings/personal-access-tokens/new" }
+  - title: Name it and set when it ends
+    body: >-
+      In **Token name**, type something you will recognise, such as
+      `hardened-mcp`. Under **Expiration**, pick 90 days or less: a key that
+      ends is safer, and you can make a new one later.
+  - title: Choose which repositories
+    body: >-
+      Under **Repository access**, choose **Only select repositories** and pick
+      the ones the AI should see. Choosing **All repositories** works too, but
+      gives the AI far more to look at.
+  - title: Set the permissions
+    body: >-
+      Under **Permissions**, click **Add permissions** (on older forms, open
+      **Repository permissions**) and set **Contents**, **Issues** and
+      **Pull requests** to **Read-only**.
+      (**Metadata** is set to read-only for you.) Leave everything else as
+      **No access**. If you later want the AI to open issues or pull requests,
+      come back and change those to **Read and write**.
+  - title: Create and copy the key
+    body: >-
+      Scroll down and click **Generate token**. GitHub shows the key once: it
+      starts with `github_pat_`. Click the copy button next to it and paste it
+      into **Your GitHub key** here. It goes straight into the locked keys file.
+  - title: Test it and save
+    body: >-
+      Click **Test it**. If GitHub refuses the key, you will see **The key was
+      not accepted**: check you copied all of it, then press **Replace the key**
+      and paste it again.
+      When it works, click **Save and turn on**.
+try_prompt: List my five most recently updated repositories and their open issues.
+keywords: [github, git, code, repository, issues, pull requests, pr]

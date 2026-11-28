@@ -1,0 +1,29 @@
+# Verified 2026-11-21: npm @modelcontextprotocol/server-sequential-thinking
+# 2.2.0, run locally; tool list in fixtures/sequential-thinking.tools.json.
+id: sequential-thinking
+name: Step-by-step thinking
+category: knowledge
+summary: Helps the AI work through a hard problem one step at a time.
+description: >-
+  Gives the AI a scratchpad for breaking a problem into steps and revising
+  them. It touches no files and sends nothing over the internet.
+publisher: { name: Model Context Protocol, official: true }
+homepage: https://github.com/modelcontextprotocol/servers/tree/main/src/sequentialthinking
+requires: [node]
+variants:
+  - id: local
+    label: On this computer
+    launch:
+      transport: stdio
+      command: npx
+      args: ["-y", "@modelcontextprotocol/server-sequential-thinking"]
+    requires: [node]
+fields: []
+guide:
+  - title: Nothing to fill in
+    body: This server needs no keys or folders. It only needs Node.js; if this computer doesn't have it, this page shows how to install it.
+  - title: Test it and save
+    body: Click **Test it**, then **Save and turn on**.
+pack: sequential-thinking
+try_prompt: Think step by step and plan a three-day trip to Lisbon on a small budget.
+keywords: [sequential, sequential thinking, sequentialthinking, thinking, reasoning, plan, steps]

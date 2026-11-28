@@ -1,0 +1,59 @@
+# Verified 2026-11-21: https://huggingface.co/mcp answers Streamable HTTP
+# without signing in (tool list in fixtures/huggingface.tools.json) and
+# offers dynamic client registration at https://huggingface.co/oauth/register.
+# A Bearer token header is also documented (evalstate/hf-mcp-server README).
+id: huggingface
+name: Hugging Face
+category: knowledge
+summary: Lets the AI search Hugging Face for AI models, datasets and demo apps.
+description: >-
+  The AI can search and read about models, datasets and Spaces on Hugging
+  Face. Signing in adds the tools you choose in your Hugging Face settings.
+publisher: { name: Hugging Face, official: true }
+homepage: https://huggingface.co/settings/mcp
+registry_name: co.huggingface/hf-mcp-server
+variants:
+  - id: hosted
+    label: Sign in with Hugging Face
+    summary: Nothing to install.
+    launch:
+      transport: http
+      url: https://huggingface.co/mcp
+      oauth: true
+  - id: token
+    label: Use a Hugging Face key
+    summary: For when signing in does not work, or to use without an account.
+    launch:
+      transport: http
+      url: https://huggingface.co/mcp
+      headers:
+        Authorization: { field: token, prefix: "Bearer " }
+    fields: [token]
+fields:
+  - id: token
+    kind: secret
+    label: Your Hugging Face key
+    help: A read-only access token. It starts with hf_. Leave empty to use without an account.
+    placeholder: hf_...
+    required: false
+    technical: Authorization
+    validate:
+      pattern: "^hf_[A-Za-z0-9]{20,}$"
+      message: A Hugging Face key starts with hf_ and has no spaces.
+guide:
+  - title: Sign in, or make a read-only key
+    body: >-
+      The simplest way is **Sign in with Hugging Face**. If you prefer a key,
+      open the tokens page, click **New token**, choose **Read**, name
+      it `hardened-mcp` and copy the key (it starts with `hf_`).
+    link: { label: "Open Hugging Face's tokens page", url: "https://huggingface.co/settings/tokens" }
+  - title: Choose the tools (optional)
+    body: >-
+      On Hugging Face's MCP settings page you can pick which extra tools the
+      AI gets once signed in.
+    link: { label: Open MCP settings, url: "https://huggingface.co/settings/mcp" }
+  - title: Test it and save
+    body: Click **Test it**, then **Save and turn on**.
+pack: huggingface
+try_prompt: Find the three most downloaded text-to-speech models on Hugging Face.
+keywords: [hugging face, huggingface, hf, models, datasets, ai, ml, spaces]

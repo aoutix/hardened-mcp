@@ -1,0 +1,27 @@
+{
+  "id": "sequential-thinking",
+  "capturedAt": "2026-11-23T17:04:15.079Z",
+  "ran": {
+    "transport": "stdio",
+    "command": "npx",
+    "args": [
+      "-y",
+      "@modelcontextprotocol/server-sequential-thinking@2.2.0"
+    ]
+  },
+  "server": {
+    "name": "sequential-thinking-server",
+    "version": "2.2.0"
+  },
+  "tools": [
+    {
+      "name": "sequentialthinking",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    }
+  ]
+}

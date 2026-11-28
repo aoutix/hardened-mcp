@@ -1,0 +1,37 @@
+# Verified 2026-11-21: PyPI mcp-server-fetch 2026.11.11, run locally (pip copy
+# of the same version); tool list in fixtures/fetch.tools.json.
+id: fetch
+name: Fetch web pages
+category: web
+summary: Lets the AI open a web page and read it as text.
+description: >-
+  The AI can download a web page and read it. Once protection is on, each page it
+  wants to open asks you first, because the address it chooses could carry information out of
+  your conversation. It cannot log in to websites or fill in forms.
+publisher: { name: Model Context Protocol, official: true }
+homepage: https://github.com/modelcontextprotocol/servers/tree/main/src/fetch
+requires: [uv]
+variants:
+  - id: local
+    label: On this computer
+    launch:
+      transport: stdio
+      command: uvx
+      args: ["mcp-server-fetch"]
+    requires: [uv]
+fields: []
+guide:
+  - title: Make sure "uv" is installed
+    body: >-
+      This server runs with a small free helper called **uv**. If this
+      computer doesn't have it, the yellow box above shows how to install it.
+      No yellow box means uv is already here.
+    link: { label: How to install uv, url: "https://docs.astral.sh/uv/getting-started/installation/" }
+  - title: Test it and save
+    body: >-
+      There is nothing to fill in. Click **Test it**, then **Save and turn on**.
+      Once protection is on, each page the AI wants to open asks you first;
+      you can tell it to remember sites you trust.
+pack: fetch
+try_prompt: Open https://modelcontextprotocol.io and summarise what MCP is in three sentences.
+keywords: [web, fetch, url, page, browse, read]
