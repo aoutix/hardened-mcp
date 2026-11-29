@@ -84,6 +84,30 @@ async function call(tool: string, effect: "write" | "destructive", args: Record<
 }
 const pending = (): ApprovalRow => scoped.listPending().at(-1)!;
 
+describe("hmcp approve --remember for a Claude Code call", () => {
+  it("is refused for a call the Claude Code guard held, in the console's words", () => {
+    const guard = store.scoped({ component: "guard:claude-code", tenant: "" });
+    const row = guard.insertPending({
+      id: "apr_guard1",
+      created_at: Date.now(),
+      expires_at: Date.now() + 60_000,
+      tool: "claude-code__Write",
+      effect: "write",
+      binding_hash: "x",
+      args_redacted: JSON.stringify({ file_path: "/a", content: "b" }),
+      reason: "r",
+      actor: "claude-code",
+      session: "s",
+      rule_id: "defaults.mode",
+      held_args: []
+    });
+    expect(() => rememberOnApprove({ store, row, ttlSeconds: 600, maxUses: 5, actor: "ada" })).toThrow(
+      /"Approve and remember" is not offered for Claude Code's own tools/
+    );
+    expect(guard.listGrants()).toHaveLength(0);
+  });
+});
+
 describe("hmcp approve --remember", () => {
   it("remembers a call held by the posture, for the time and the number of calls asked for", async () => {
     await call("notes__create_note", "write", { body: "hi" });

@@ -246,7 +246,7 @@ function auditEntry(rule: string, reason: string, args: Record<string, unknown>)
 }
 
 /** Drops the keys `UpstreamSchema` filled with nothing, so the file says only what was chosen. */
-function upstreamYaml(upstream: Upstream): Record<string, unknown> {
+export function upstreamYaml(upstream: Upstream): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(upstream)) {
     if (value === undefined) continue;
@@ -296,7 +296,7 @@ function secretRefsOf(upstream: Upstream): string[] {
 }
 
 /** Which registered toolboxes use which locked keys. Broken files are skipped. */
-function secretUsage(options: ApiOptions): Map<string, { gatewayId: string; upstream: string }[]> {
+export function secretUsage(options: ApiOptions): Map<string, { gatewayId: string; upstream: string }[]> {
   const usage = new Map<string, { gatewayId: string; upstream: string }[]>();
   for (const entry of readRegistry(options.registryPath).servers) {
     let config: GatewayConfig;

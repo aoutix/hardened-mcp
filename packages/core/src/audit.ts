@@ -40,7 +40,12 @@ export interface AuditRecord {
     readonly status: number | null;
     readonly bytes: number | null;
   } | null;
-  readonly outcome: "completed" | "denied" | "pending-approval" | "error";
+  /**
+   * `relayed` is a call policy permitted and handed back to the client that
+   * runs it -- Claude Code, through the guard hook -- rather than run here.
+   * Whether it then completed is the client's to report, in a later record.
+   */
+  readonly outcome: "completed" | "denied" | "pending-approval" | "error" | "relayed";
   readonly error: string | null;
   readonly duration_ms: number | null;
   readonly approval_id: string | null;
@@ -578,9 +583,21 @@ export interface AuditQuery {
   readonly noteworthy?: boolean;
 }
 
-/** Anything refused, or anything that did not complete. */
+/**
+ * Records that are a note beside a decision rather than a decision: the
+ * Claude Code guard's "this name only looks like the toolbox's", written next
+ * to the record of what was decided. Counting the note too would list one
+ * refusal twice.
+ */
+const NOTE_RULES: ReadonlySet<string> = new Set(["guard.lookalike-toolbox"]);
+
+/**
+ * Anything refused, or anything that did not complete. A relayed call is
+ * neither: it was let through, and what became of it is its own record.
+ */
 export function isNoteworthy(record: AuditRecord): boolean {
-  return record.decision === "deny" || record.outcome !== "completed";
+  if (NOTE_RULES.has(record.rule_id)) return false;
+  return record.decision === "deny" || (record.outcome !== "completed" && record.outcome !== "relayed");
 }
 
 export interface AuditPage {

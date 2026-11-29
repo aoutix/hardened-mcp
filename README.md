@@ -105,8 +105,10 @@ The guide has seven steps:
      and usually a button to fix it.
    - **Save and turn on** tells you once what it will allow (for example, "the toolbox may reach
      api.githubcopilot.com"), then saves it.
-4. **Connect your AI app.** One click for Claude Desktop, Claude Code, Cursor, VS Code or Windsurf.
-   Restart that app once. It's the only restart you'll need.
+4. **Connect your AI app.** One click for Claude Desktop, Claude Code, Cursor, VS Code, Codex and
+   the ChatGPT desktop app, GitHub Copilot CLI, Antigravity CLI (formerly Gemini CLI), Devin Desktop
+   (formerly Windsurf), Junie or Roo Code. Restart that app once. (GitHub Copilot CLI's file is also read by Copilot in VS Code,
+   so with both connected the toolbox may be listed twice there.) It's the only restart you'll need.
 5. **Try it.** A first thing to ask your AI.
 6. **Choose how careful to be.** The toolbox starts out only watching: everything runs and is
    written down under **Activity**. Here you choose:
@@ -484,7 +486,7 @@ beside it, and no terminal command anywhere — everything the CLI can do has a 
 | **Pre-approvals** | Standing grants, below, with a live preview of what a new one would and would not release. |
 | **Suggestions** | What watch-only mode saw, and the rules it suggests, each applied through the same preview as a hand-written rule. |
 | **Protection settings** | Every policy setting, rule and limit, editable, each with its consequence in plain words; the order checks run in; and the policy file itself in an editor that previews the diff and what it changes for each tool before it saves. |
-| **Connections** | Add a server (from the catalog, the public list or a pasted README, with **Test it**). Connect Claude Code, Claude Desktop, Cursor, VS Code or Windsurf to a gateway — the same plan `adopt` prints, then apply, then undo — or create a gateway from scratch. Edit its connected servers and settings, start, stop and restart it, read its log, and repair a gateway.yaml a hand edit broke. |
+| **Connections** | Add a server (from the catalog, the public list or a pasted README, with **Test it**). Connect Claude Code, Claude Desktop, Cursor, VS Code, Codex and the ChatGPT desktop app, GitHub Copilot CLI, Antigravity CLI, Devin Desktop (or older Windsurf), Junie or Roo Code to a gateway — the same plan `adopt` prints, then apply, then undo — or create a gateway from scratch. Edit its connected servers and settings, start, stop and restart it, read its log, and repair a gateway.yaml a hand edit broke. |
 | **Settings & help** | Theme, the session, how protection works, and a glossary of every term. |
 
 Every view has a URL, and the filters are in it — a refused-calls view or a single function is a link

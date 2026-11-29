@@ -106,9 +106,34 @@ describe("GET /connect/clients", () => {
     const res = await api(`/api/v1/connect/clients?projectDir=${encodeURIComponent(project)}`);
     expect(res.status).toBe(200);
     const byScope = Object.fromEntries(res.json.clients.map((c: any) => [c.scope, c]));
-    expect(byScope["windsurf"]).toMatchObject({ canAttach: true, installed: true, serverCount: 0, label: "Windsurf" });
+    expect(byScope["windsurf"]).toMatchObject({
+      canAttach: true,
+      installed: true,
+      serverCount: 0,
+      label: "Windsurf (now Devin Desktop; older settings file)"
+    });
+    for (const scope of ["copilot-cli", "antigravity", "antigravity-project", "devin", "devin-project", "junie", "junie-project", "roo-project", "codex", "codex-project"]) {
+      expect(byScope[scope], scope).toMatchObject({ canAttach: true, projectScoped: scope.endsWith("-project") });
+    }
+    expect(byScope["junie-project"].label).toBe("Junie — this project");
+    expect(byScope["copilot-cli"].label).toBe("GitHub Copilot CLI (also used by Copilot in VS Code)");
+    expect(byScope["codex"]).toMatchObject({ label: "Codex and the ChatGPT desktop app", path: join(home, ".codex", "config.toml") });
+    expect(byScope["codex-project"].label).toBe("Codex — this project (trusted projects only)");
     expect(byScope["vscode-user"]).toMatchObject({ canAttach: true, label: "VS Code — all projects" });
     expect(byScope["claude-desktop"].canAttach).toBe(true);
+  });
+
+  it("says in Codex's label when CODEX_HOME moves its folder", async () => {
+    const moved = join(home, "codex-elsewhere");
+    process.env["CODEX_HOME"] = moved;
+    try {
+      const res = await api(`/api/v1/connect/clients?projectDir=${encodeURIComponent(project)}`);
+      const codex = res.json.clients.find((c: any) => c.scope === "codex");
+      expect(codex.path).toBe(join(moved, "config.toml"));
+      expect(codex.label).toBe(`Codex and the ChatGPT desktop app (using CODEX_HOME: ${moved} — the ChatGPT desktop app may read ~/.codex instead)`);
+    } finally {
+      process.env["CODEX_HOME"] = "";
+    }
   });
 });
 

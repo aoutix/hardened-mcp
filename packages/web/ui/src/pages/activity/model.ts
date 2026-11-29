@@ -180,6 +180,13 @@ function appOfScope(scope: unknown): string | null {
   if (scope.startsWith("cursor")) return "Cursor";
   if (scope.startsWith("vscode")) return "VS Code";
   if (scope.startsWith("windsurf")) return "Windsurf";
+  if (scope === "copilot-cli") return "GitHub Copilot CLI";
+  if (scope.startsWith("antigravity")) return "Antigravity CLI";
+  if (scope.startsWith("devin")) return "Devin Desktop";
+  if (scope.startsWith("junie")) return "Junie";
+  if (scope.startsWith("roo")) return "Roo Code";
+  if (scope === "codex") return "Codex and the ChatGPT desktop app";
+  if (scope.startsWith("codex")) return "Codex";
   return null;
 }
 

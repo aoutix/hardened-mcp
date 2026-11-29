@@ -9,7 +9,7 @@
 
 export type Decision = "allow" | "approve" | "deny";
 export type Effect = "read" | "write" | "destructive";
-export type Outcome = "completed" | "denied" | "pending-approval" | "error";
+export type Outcome = "completed" | "denied" | "pending-approval" | "error" | "relayed";
 export type Enforcement = "enforce" | "observe";
 export type Stance = "read-only" | "approve-writes" | "locked";
 export type Tone = "ok" | "warn" | "bad" | "neutral";
@@ -34,7 +34,9 @@ export const OUTCOME: Record<Outcome, { label: string; tone: Tone }> = {
   completed: { label: "Done", tone: "ok" },
   denied: { label: "Blocked", tone: "bad" },
   "pending-approval": { label: "Waiting for you", tone: "warn" },
-  error: { label: "Failed", tone: "bad" }
+  error: { label: "Failed", tone: "bad" },
+  // Checked by the Claude Code guard and handed back to Claude Code to run.
+  relayed: { label: "Let through", tone: "ok" }
 };
 
 /** What a verdict was decided by, in the order the gateway checks. */
@@ -108,7 +110,7 @@ export const GLOSSARY = {
   connectedServer: {
     plain: "Connected server",
     technical: "upstream",
-    explain: "A server in your toolbox, such as the Files or GitHub server. Your AI app only reaches it through the toolbox."
+    explain: "A server in your toolbox, such as the Files or GitHub server. Your AI app reaches it through the toolbox."
   },
   customer: {
     plain: "Customer",

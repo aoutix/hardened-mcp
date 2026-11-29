@@ -1,3 +1,4 @@
+import { isAbsolute } from "node:path";
 import { classifyAddress, isIpLiteral } from "hmcp-core";
 import { UpstreamSchema, type Upstream } from "./config.js";
 import { isRemote, type ClaudeServer } from "./client-config.js";
@@ -181,6 +182,117 @@ function isGatewayItself(name: string, server: ClaudeServer, options: PlanOption
   return false;
 }
 
+/** Tool names from an app's list, for a reason a person reads: names only, and not too many. */
+function toolNames(list: readonly unknown[]): string {
+  const names = list.filter((t): t is string => typeof t === "string");
+  const shown = names.slice(0, 5).join(", ");
+  return names.length > 5 ? `${shown} and ${names.length - 5} more` : shown;
+}
+
+const LEAVE_IT = "the toolbox would expose all of its tools, so it was left where it is";
+const ADD_IT_THERE = "add it from the console and switch the other tools off there, or leave it configured directly in the app";
+
+/**
+ * A limit the app itself puts on one server, which adopting would lose.
+ *
+ * Behind the gateway the app sees one entry, the gateway's, so a limit
+ * written on the original entry no longer applies: every tool the server has
+ * would be exposed, under a starting policy that only watches. So such a
+ * server is not adopted, and says why. Field names and tool names are shown;
+ * no other value from the entry is.
+ *
+ * - `tools` (GitHub Copilot CLI): which tools the app may use; `["*"]` is all.
+ * - `disabled` (Roo Code, Windsurf, Devin, others): switched off in the app.
+ * - `disabledTools` (Windsurf, Devin), `excludeTools` / `includeTools`
+ *   (Gemini and Antigravity CLI): tools left out or picked.
+ * - `trust` (Gemini and Antigravity CLI): runs its tools without asking.
+ * - Codex: `enabled = false`, `enabled_tools`, `disabled_tools`, a `tools`
+ *   table of per-tool settings, `default_tools_approval_mode`; and sign-in
+ *   settings it cannot carry over (`bearer_token_env_var`,
+ *   `env_http_headers`, `auth`, `env_vars`). These field names are from Codex's docs as
+ *   known when this was written, not from the research notes.
+ * - `cwd` given relative to the app: the toolbox starts it from elsewhere.
+ */
+function appLimit(server: ClaudeServer): { reason: string; remedy: string } | undefined {
+  const entry = server as Record<string, unknown>;
+  const tools = entry["tools"];
+  if (Array.isArray(tools) && !(tools.length === 1 && tools[0] === "*")) {
+    const which = tools.length === 0 ? "none of them" : `only ${toolNames(tools)}`;
+    return {
+      reason: `it limits which tools the app may use (${which}); the toolbox would expose all of them, so it was left where it is`,
+      remedy: ADD_IT_THERE
+    };
+  }
+  if (tools !== null && typeof tools === "object" && !Array.isArray(tools)) {
+    return {
+      reason: `it has settings for single tools in the app (tools); ${LEAVE_IT}`,
+      remedy: ADD_IT_THERE
+    };
+  }
+  for (const [field, off] of [["disabled", true], ["enabled", false]] as const) {
+    if (entry[field] === off) {
+      return {
+        reason: `it is switched off in the app (${field}); behind the toolbox it would be on again, so it was left where it is`,
+        remedy: "switch it on in the app first if you want it behind the toolbox, then run this again"
+      };
+    }
+  }
+  // Codex: `enabled_tools` picks tools (an empty list picks none); `disabled_tools` leaves some out.
+  const enabledTools = entry["enabled_tools"];
+  if (Array.isArray(enabledTools)) {
+    const which = enabledTools.length === 0 ? "none of them" : toolNames(enabledTools);
+    return { reason: `it limits which tools the app may use (enabled_tools: ${which}); ${LEAVE_IT}`, remedy: ADD_IT_THERE };
+  }
+  for (const field of ["disabledTools", "excludeTools", "includeTools", "disabled_tools"]) {
+    const list = entry[field];
+    if (Array.isArray(list) && list.length > 0) {
+      return { reason: `it limits which tools the app may use (${field}: ${toolNames(list)}); ${LEAVE_IT}`, remedy: ADD_IT_THERE };
+    }
+  }
+  if (entry["trust"] === true) {
+    return {
+      reason: "the app runs its tools without asking first (trust); the toolbox cannot carry that setting over, so it was left where it is",
+      remedy: "remove the trust setting in the app if you want it behind the toolbox, then run this again"
+    };
+  }
+  if (entry["default_tools_approval_mode"] !== undefined) {
+    return {
+      reason:
+        "it sets how the app asks before its tools run (default_tools_approval_mode); the toolbox cannot carry that " +
+        "setting over, so it was left where it is",
+      remedy: ADD_IT_THERE
+    };
+  }
+  /*
+   * Codex's ways of signing in to a remote server that the toolbox cannot
+   * carry over: the server would be adopted without its key and quietly fail.
+   */
+  for (const field of ["bearer_token_env_var", "env_http_headers", "auth"]) {
+    if (entry[field] !== undefined) {
+      return {
+        reason: `it signs in in a way the toolbox can't carry over yet (${field}), so it was left where it is`,
+        remedy: "add it from the console and save its key there, or leave it configured directly in the app"
+      };
+    }
+  }
+  // Codex: names of its own environment variables passed on to the server, which the toolbox's process never has.
+  const envVars = entry["env_vars"];
+  if (Array.isArray(envVars) && envVars.length > 0) {
+    return {
+      reason: "it passes the server keys from Codex's own environment (env_vars), which the toolbox can't see, so it was left where it is",
+      remedy: "add it from the console and save its keys there, or leave it configured directly in the app"
+    };
+  }
+  const cwd = entry["cwd"];
+  if (cwd !== undefined && !(typeof cwd === "string" && isAbsolute(cwd))) {
+    return {
+      reason: "it starts in a folder given relative to the app (cwd), and the toolbox starts it from elsewhere, so it was left where it is",
+      remedy: "give it the full path of its folder in the app, then run this again"
+    };
+  }
+  return undefined;
+}
+
 export function planAdoption(servers: ReadonlyMap<string, ClaudeServer>, options: PlanOptions): AdoptionPlan {
   const upstreams: PlannedUpstream[] = [];
   const skipped: SkippedServer[] = [];
@@ -217,6 +329,12 @@ export function planAdoption(servers: ReadonlyMap<string, ClaudeServer>, options
         reason: "this entry is the gateway itself",
         remedy: "nothing to do; the gateway cannot be an upstream of itself"
       });
+      continue;
+    }
+
+    const limit = appLimit(server);
+    if (limit) {
+      skipped.push({ name: original, ...limit });
       continue;
     }
 
@@ -484,7 +602,9 @@ function planStdio(
         command: server.command,
         args: server.args,
         env: ownEnv,
-        pass_env: passEnv
+        pass_env: passEnv,
+        // The folder it starts in (Codex, Antigravity), when the app gave one; only a full path reaches here.
+        ...(typeof (server as Record<string, unknown>)["cwd"] === "string" ? { cwd: (server as Record<string, unknown>)["cwd"] } : {})
       }),
       originalName: original,
       warnings

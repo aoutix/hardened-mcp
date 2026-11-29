@@ -16,7 +16,9 @@ import { emitClientEntry } from "./adopt-emit.js";
 import { clientCommand } from "./adopt-cli.js";
 import {
   backupPath,
+  clientEditProblem,
   ClientConfigError,
+  codexHomeNote,
   readBackup,
   readClientConfig,
   scopeTargets,
@@ -73,7 +75,14 @@ export async function connectClient(options: ConnectClientOptions): Promise<Conn
   }
 
   const file = readClientConfig(target.scope, scopeOptions);
-  const restartHint = restartHintFor(target, platform);
+  const codexNote = codexHomeNote(target, options.home);
+  const restartHint = [
+    restartHintFor(target, platform),
+    sharedWithVsCode(target, scopeOptions, gatewayConfig),
+    codexNote ? `Codex is ${codexNote}.` : ""
+  ]
+    .filter(Boolean)
+    .join(" ");
 
   // Already pointing at this gateway, under whatever name: nothing to do.
   const existing = Object.entries(file.servers).find(([, entry]) => pointsAt(entry, gatewayConfig, target));
@@ -95,6 +104,10 @@ export async function connectClient(options: ConnectClientOptions): Promise<Conn
     );
   }
 
+  // Codex's TOML in a form that cannot be changed safely: refused before anything, the backup included, is written.
+  const editProblem = clientEditProblem(file);
+  if (editProblem) throw new ConnectClientError(editProblem);
+
   const entryName = freeName(options.entryName ?? DEFAULT_ENTRY, file.servers, target);
   const node = stableNodePath({ execPath: options.execPath ?? process.execPath, pathDirs: options.pathDirs ?? [], platform });
   const launch = launchCommand(platform, node);
@@ -109,8 +122,8 @@ export async function connectClient(options: ConnectClientOptions): Promise<Conn
     malformed: []
   };
   const entry = {
-    // VS Code's file names the transport; the others infer it from `command`.
-    ...(target.key === "servers" ? { type: "stdio" } : {}),
+    // VS Code and Copilot CLI name the transport; the others infer it from `command`.
+    ...target.stdioFields,
     ...emitClientEntry(empty, { configPath: gatewayConfig, command: launch.command, args: launch.args }),
     /*
      * An app started from the Dock or Start menu gets a minimal PATH, so a
@@ -144,6 +157,27 @@ export async function connectClient(options: ConnectClientOptions): Promise<Conn
   });
 
   return { configPath: target.path, entryName, backupPath: backupPath(target), alreadyConnected: false, restartHint };
+}
+
+/**
+ * Copilot in VS Code may read Copilot CLI's file as well as its own
+ * (unverified against a real install), so with both connected the toolbox
+ * can show up twice there. Said when the other one is already connected by
+ * hardened-mcp: it has an undo record, or an entry pointing at this toolbox.
+ */
+function sharedWithVsCode(target: ScopeTarget, scopeOptions: { cwd: string; home: string; platform: string }, gatewayConfig: string): string {
+  const other = target.scope === "copilot-cli" ? "vscode-user" : target.scope === "vscode-user" ? "copilot-cli" : undefined;
+  if (!other) return "";
+  try {
+    const otherTarget = scopeTargets(scopeOptions).find((t) => t.scope === other)!;
+    const connected =
+      readBackup(otherTarget) !== undefined ||
+      Object.values(readClientConfig(other, scopeOptions).servers).some((entry) => pointsAt(entry, gatewayConfig, otherTarget));
+    if (!connected) return "";
+  } catch {
+    return "";
+  }
+  return "GitHub Copilot CLI and VS Code are both connected, so the two entries may both appear in VS Code; that is harmless, and you can switch one off there.";
 }
 
 /** Whether an app entry runs `serve -c <this gateway's config>`. */
@@ -281,7 +315,7 @@ function pathWith(pathDirs: readonly string[], node: string, platform: string): 
 }
 
 /** What a person does next in each app, in plain words. */
-function restartHintFor(target: ScopeTarget, platform: string): string {
+export function restartHintFor(target: ScopeTarget, platform: string): string {
   switch (target.scope) {
     case "claude-desktop":
       return platform === "darwin"
@@ -300,6 +334,23 @@ function restartHintFor(target: ScopeTarget, platform: string): string {
       return "In VS Code, open the Command Palette, run \"MCP: List Servers\" and start the new entry. Reloading the window works too.";
     case "windsurf":
       return "In Windsurf, open the MCP servers list in the Cascade panel and press refresh, or restart Windsurf once.";
+    case "copilot-cli":
+      return "Restart GitHub Copilot CLI (or start a new session) so it picks up the change.";
+    case "antigravity":
+    case "antigravity-project":
+      return "Restart Antigravity CLI (or start a new session) so it picks up the change.";
+    case "devin":
+    case "devin-project":
+      return "Restart Devin Desktop (or start a new session) so it picks up the change.";
+    case "junie":
+    case "junie-project":
+      return "Restart Junie or your JetBrains IDE (or start a new session) so it picks up the change.";
+    case "codex":
+      return "Restart Codex or the ChatGPT desktop app so it picks up the change.";
+    case "codex-project":
+      return "Restart Codex so it picks up the change. Codex reads a project's own settings only when you have marked the project as trusted.";
+    case "roo-project":
+      return "Restart Roo Code by reloading the VS Code window (or start a new session) so it picks up the change.";
     default:
       return `Restart ${target.client} once so it picks this up.`;
   }

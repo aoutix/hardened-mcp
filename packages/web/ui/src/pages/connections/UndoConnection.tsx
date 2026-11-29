@@ -104,6 +104,7 @@ export function UndoConnection({
               Its keys stay in your locked keys ({extra.keysKept.join(", ")}). Remove them under Settings & help, Locked keys, if nothing else uses them.
             </p>
           )}
+          {result.importedNote && <p className="text-soft">{sentence(plain(result.importedNote))}</p>}
           {extra.stillUsedBy && extra.stillUsedBy.length > 0 && (
             <p className="text-soft">Your toolbox was kept, because {extra.stillUsedBy.join(" and ")} still {extra.stillUsedBy.length === 1 ? "uses" : "use"} it.</p>
           )}

@@ -357,6 +357,13 @@ describe("health and app words", () => {
     expect(appLabel("claude-desktop")).toBe("Claude Desktop");
     expect(appLabel("vscode-user")).toBe("VS Code");
     expect(appLabel("windsurf")).toBe("Windsurf");
+    expect(appLabel("copilot-cli")).toBe("GitHub Copilot CLI");
+    expect(appLabel("antigravity-project")).toBe("Antigravity CLI");
+    expect(appLabel("devin")).toBe("Devin Desktop");
+    expect(appLabel("junie-project")).toBe("Junie");
+    expect(appLabel("roo-project")).toBe("Roo Code");
+    expect(appLabel("codex")).toBe("Codex and the ChatGPT desktop app");
+    expect(appLabel("codex-project")).toBe("Codex");
     expect(appLabel("something-new")).toBe("your AI app");
   });
 

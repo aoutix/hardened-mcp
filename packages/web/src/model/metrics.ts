@@ -1,4 +1,5 @@
 import { queryAuditLog, type AuditRecord, type DecisionKind } from "hmcp-core";
+import { GUARD_LOOKALIKE_RULE, GUARD_OUTCOME_RULE } from "hmcp-gateway";
 
 import type { LoadedServer } from "./server.js";
 import { scopedFor, storeFor } from "./server.js";
@@ -211,10 +212,23 @@ export function buildMetrics(
       unknownTool++;
       continue;
     }
+
+    /*
+     * A call the Claude Code guard checked is written twice: the decision
+     * before it ran (outcome "relayed") and what became of it after ("guard.
+     * outcome"). Counted once: the decision, effect, tool and time from the
+     * first, and how it ended from the second. A name the guard declined to
+     * treat as the toolbox's own is a note beside the call, not a call.
+     */
+    if (record.rule_id === GUARD_LOOKALIKE_RULE) continue;
+    if (record.rule_id === GUARD_OUTCOME_RULE) {
+      outcomes[record.outcome] = (outcomes[record.outcome] ?? 0) + 1;
+      continue;
+    }
     const decision = record.decision;
     if (decision === "allow" || decision === "approve" || decision === "deny") decisions[decision]++;
 
-    outcomes[record.outcome] = (outcomes[record.outcome] ?? 0) + 1;
+    if (record.outcome !== "relayed") outcomes[record.outcome] = (outcomes[record.outcome] ?? 0) + 1;
     // An unclassified call is its own fact, not a missing one — the whole
     // reason `on_unclassified: deny` exists — so it is counted under its own
     // key rather than dropped.

@@ -8,6 +8,7 @@ import {
   AdoptCommandError,
   AdoptRefusedError,
   ClientConfigError,
+  codexHomeNote,
   UpstreamSchema,
   adoptApply,
   adoptPlan,
@@ -25,6 +26,8 @@ import {
   type Upstream
 } from "hmcp-gateway";
 import type { ApiOptions } from "../api.js";
+import { appServersFor } from "../model/app-servers.js";
+import { deleteImportRecord, readImportRecord } from "../model/import-record.js";
 import { badRequest, conflict, HttpError, route, unprocessable, type Route } from "../http.js";
 
 /**
@@ -51,16 +54,36 @@ const SCOPES = [
   "cursor-user",
   "vscode-project",
   "vscode-user",
-  "windsurf"
+  "windsurf",
+  "copilot-cli",
+  "antigravity",
+  "antigravity-project",
+  "devin",
+  "devin-project",
+  "junie",
+  "junie-project",
+  "roo-project",
+  "codex",
+  "codex-project"
 ] as const;
-const ScopeSchema = z.enum(SCOPES);
+export const ScopeSchema = z.enum(SCOPES);
 
 /** The scopes whose file lives in a project, so need a project folder to find it. */
-const PROJECT_SCOPES = new Set<Scope>(["project", "local", "cursor-project", "vscode-project"]);
+const PROJECT_SCOPES = new Set<Scope>([
+  "project",
+  "local",
+  "cursor-project",
+  "vscode-project",
+  "antigravity-project",
+  "devin-project",
+  "junie-project",
+  "roo-project",
+  "codex-project"
+]);
 /** The client allow rule is a Claude Code permission; the other apps never read it. */
 const CLAUDE_CODE_SCOPES = new Set<Scope>(["project", "local", "user"]);
 
-const LABELS: Record<Scope, string> = {
+export const LABELS: Record<Scope, string> = {
   project: "Claude Code — this project",
   local: "Claude Code — this project, only you",
   user: "Claude Code — all projects",
@@ -69,7 +92,18 @@ const LABELS: Record<Scope, string> = {
   "cursor-user": "Cursor — all projects",
   "vscode-project": "VS Code — this project",
   "vscode-user": "VS Code — all projects",
-  windsurf: "Windsurf"
+  windsurf: "Windsurf (now Devin Desktop; older settings file)",
+  // The research notes list ~/.copilot/mcp-config.json as Copilot's portable file, which VS Code's Copilot reads too.
+  "copilot-cli": "GitHub Copilot CLI (also used by Copilot in VS Code)",
+  antigravity: "Antigravity CLI (formerly Gemini CLI) — all projects",
+  "antigravity-project": "Antigravity CLI (formerly Gemini CLI) — this project",
+  devin: "Devin Desktop — all projects",
+  "devin-project": "Devin Desktop — this project",
+  junie: "Junie — all projects",
+  "junie-project": "Junie — this project",
+  "roo-project": "Roo Code — this project",
+  codex: "Codex and the ChatGPT desktop app",
+  "codex-project": "Codex — this project (trusted projects only)"
 };
 
 const REGISTRY_ID = /^[a-z0-9][a-z0-9_-]{0,63}$/;
@@ -153,7 +187,7 @@ export function pathDirsFromEnv(path: string | undefined = process.env["PATH"]):
   ];
 }
 
-function parse<T>(schema: z.ZodType<T>, body: unknown): T {
+export function parse<T>(schema: z.ZodType<T>, body: unknown): T {
   const result = schema.safeParse(body ?? {});
   if (!result.success) {
     throw badRequest(
@@ -189,7 +223,7 @@ function plainDirectory(raw: string, field: string, mustExist: boolean): string 
  * which is what the CLI does with its own, and the folder the console was
  * started from is the likeliest project.
  */
-function projectDirOf(raw: string | null | undefined): string {
+export function projectDirOf(raw: string | null | undefined): string {
   return raw ? plainDirectory(raw, "projectDir", true) : process.cwd();
 }
 
@@ -314,7 +348,7 @@ function asHttp(err: unknown): never {
 }
 
 /** The gateway's own audit log, or null when its config does not load or keeps none. */
-function gatewayAudit(configPath: string, actor: string): AuditLog | null {
+export function gatewayAudit(configPath: string, actor: string): AuditLog | null {
   try {
     const { policy } = loadGatewayConfig(configPath);
     if (!policy.audit.enabled) return null;
@@ -325,7 +359,7 @@ function gatewayAudit(configPath: string, actor: string): AuditLog | null {
 }
 
 /** Appends one record, and turns a failure into a warning: the change itself already happened. */
-function record(log: AuditLog | null, entry: Parameters<AuditLog["appendStrict"]>[0]): string | null {
+export function record(log: AuditLog | null, entry: Parameters<AuditLog["appendStrict"]>[0]): string | null {
   if (!log) return "this gateway keeps no activity log, so the change was not recorded there";
   try {
     log.appendStrict(entry);
@@ -392,14 +426,21 @@ export function connectRoutes(options: ApiOptions, deps: ConnectDeps = {}): Rout
         projectDir,
         clients: withoutSameFile(detectClients({ cwd: projectDir })).map((c) => ({
           ...c,
-          label: LABELS[c.scope],
+          // Codex's folder moved by CODEX_HOME, which the ChatGPT desktop app may not follow: said on the card.
+          label: codexHomeNote(c) ? `${LABELS[c.scope]} (${codexHomeNote(c)})` : LABELS[c.scope],
           projectScoped: PROJECT_SCOPES.has(c.scope),
           /*
            * An app with no servers yet can still be connected to a toolbox
            * made here: that is the whole of `attach`. Only a config file that
            * cannot be read stops it, and then `error` says why.
            */
-          canAttach: c.error === null
+          canAttach: c.error === null,
+          /*
+           * The app's own servers, and what "Bring in servers" can do with
+           * them. Names only; `serverCount` stays the raw count of entries in
+           * the file (the toolbox's own included), as older pages read it.
+           */
+          ...appServersFor(c.scope, projectDir, options.registryPath)
         }))
       };
     }),
@@ -475,12 +516,24 @@ export function connectRoutes(options: ApiOptions, deps: ConnectDeps = {}): Rout
           : undefined);
       const log = generatedConfig ? gatewayAudit(generatedConfig, ctx.actor) : null;
 
+      const target = resolveScope(body.scope, { cwd });
+      const imported = readImportRecord(options.registryPath, target);
+
       let result;
       try {
         result = await adoptRevert({ scope: body.scope, cwd, purge: body.purge, registry: options.registryPath });
       } catch (err) {
         asHttp(err);
       }
+      /*
+       * Servers brought in from the app were in the undo record's `replaced`
+       * map, so they are back in the app now. Their copies in the toolbox
+       * stay -- the toolbox is the console's, and other apps may use them --
+       * and the record of the import goes, since there is nothing left in the
+       * app for its Undo to put back.
+       */
+      deleteImportRecord(options.registryPath, target);
+      const importedKept = (imported?.items ?? []).filter((i) => i.added).map((i) => i.upstream);
       const warning = record(log, {
         tool: "(connect)",
         effect: null,
@@ -499,7 +552,14 @@ export function connectRoutes(options: ApiOptions, deps: ConnectDeps = {}): Rout
           registry_removed: result.registryRemoved
         }
       });
-      return { ...result, warning };
+      return {
+        ...result,
+        importedKept,
+        ...(importedKept.length > 0
+          ? { importedNote: `The servers you brought in stay in your toolbox too (${importedKept.join(", ")}). Remove them there if the app should be the only one running them.` }
+          : {}),
+        warning
+      };
     }),
 
     /**

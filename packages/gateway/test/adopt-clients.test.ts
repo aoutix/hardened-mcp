@@ -103,8 +103,10 @@ describe("adopting the servers another client has", () => {
 
     await adopt("vscode-project", { apply: true });
 
-    const after = read(path) as unknown as { servers: Record<string, unknown>; inputs: unknown[] };
+    const after = read(path) as unknown as { servers: Record<string, { type?: string }>; inputs: unknown[] };
     expect(Object.keys(after.servers)).toEqual(["hmcp"]);
+    // VS Code's file names the transport, the same as a connection made from the console writes it.
+    expect(after.servers["hmcp"]!.type).toBe("stdio");
     // `inputs` is VS Code's, and nothing here owns it.
     expect(after.inputs).toEqual([{ id: "token", type: "promptString" }]);
   });
@@ -126,4 +128,146 @@ describe("adopting the servers another client has", () => {
 
     expect(read(path)).toEqual(before);
   });
+});
+
+/**
+ * The newer apps with a JSON file: GitHub Copilot CLI, Antigravity CLI
+ * (formerly Gemini CLI), Devin Desktop (formerly Windsurf), Junie, Roo Code.
+ */
+describe("adopting the servers of the newer JSON apps", () => {
+  interface App {
+    scope: string;
+    path: (platform: string) => string;
+    fields: Record<string, unknown>;
+    /** What the console's list calls the toolbox. */
+    label: string;
+    /** Where the generated gateway.yaml goes. */
+    dir: () => string;
+  }
+  const apps: App[] = [
+    {
+      scope: "copilot-cli",
+      path: () => join(home, ".copilot", "mcp-config.json"),
+      fields: { type: "local", tools: ["*"] },
+      label: "GitHub Copilot CLI",
+      dir: () => join(home, ".hmcp", "copilot-cli")
+    },
+    {
+      scope: "antigravity",
+      path: () => join(home, ".gemini", "config", "mcp_config.json"),
+      fields: {},
+      label: "Antigravity CLI (formerly Gemini CLI), all projects",
+      dir: () => join(home, ".hmcp", "antigravity")
+    },
+    {
+      scope: "antigravity-project",
+      path: () => join(project, ".agents", "mcp_config.json"),
+      fields: {},
+      label: "project, Antigravity CLI (formerly Gemini CLI)",
+      dir: () => join(project, ".hmcp")
+    },
+    {
+      scope: "devin",
+      path: (platform) =>
+        platform === "win32" ? join(home, "AppData", "Roaming", "devin", "mcp_config.json") : join(home, ".config", "devin", "mcp_config.json"),
+      fields: {},
+      label: "Devin Desktop, all projects",
+      dir: () => join(home, ".hmcp", "devin")
+    },
+    {
+      scope: "devin-project",
+      path: () => join(project, ".devin", "mcp_config.json"),
+      fields: {},
+      label: "project, Devin Desktop",
+      dir: () => join(project, ".hmcp")
+    },
+    {
+      scope: "junie",
+      path: () => join(home, ".junie", "mcp", "mcp.json"),
+      fields: {},
+      label: "Junie, all projects",
+      dir: () => join(home, ".hmcp", "junie")
+    },
+    {
+      scope: "junie-project",
+      path: () => join(project, ".junie", "mcp", "mcp.json"),
+      fields: {},
+      label: "project, Junie",
+      dir: () => join(project, ".hmcp")
+    },
+    {
+      scope: "roo-project",
+      path: () => join(project, ".roo", "mcp.json"),
+      fields: {},
+      label: "project, Roo Code",
+      dir: () => join(project, ".hmcp")
+    }
+  ];
+
+  it("knows where each one is on macOS, Linux and Windows", () => {
+    for (const platform of ["darwin", "linux", "win32"]) {
+      const byScope = Object.fromEntries(scopeTargets({ cwd: project, home, platform }).map((t) => [t.scope, t]));
+      for (const app of apps) {
+        expect(byScope[app.scope]!.path, `${app.scope} on ${platform}`).toBe(app.path(platform));
+        expect(byScope[app.scope]!.key).toBe("mcpServers");
+      }
+    }
+  });
+
+  it("copilot-cli: leaves a server limited to some tools where it is, and adopts the one allowed every tool", async () => {
+    const path = join(home, ".copilot", "mcp-config.json");
+    const limited = { type: "local", tools: ["get_issue"], ...stdio() };
+    write(path, { mcpServers: { limited, everything: { type: "local", tools: ["*"], ...stdio() } } });
+
+    const said = await adopt("copilot-cli", { apply: true });
+
+    const after = read(path) as unknown as { mcpServers: Record<string, unknown> };
+    expect(Object.keys(after.mcpServers).sort()).toEqual(["hmcp", "limited"]);
+    expect(after.mcpServers["limited"]).toEqual(limited);
+    expect(said).toMatch(/only get_issue/);
+  });
+
+  it("windsurf: leaves a switched-off server and one with tools turned off where they are", async () => {
+    const path = join(home, ".codeium", "windsurf", "mcp_config.json");
+    const off = { disabled: true, ...stdio() };
+    const fewer = { disabledTools: ["delete_note"], ...stdio() };
+    write(path, { mcpServers: { off, fewer, on: stdio() } });
+
+    const said = await adopt("windsurf", { apply: true });
+
+    const after = read(path) as unknown as { mcpServers: Record<string, unknown> };
+    expect(Object.keys(after.mcpServers).sort()).toEqual(["fewer", "hmcp", "off"]);
+    expect(after.mcpServers["off"]).toEqual(off);
+    expect(after.mcpServers["fewer"]).toEqual(fewer);
+    expect(said).toMatch(/switched off in the app \(disabled\)/);
+    expect(said).toMatch(/disabledTools: delete_note/);
+  });
+
+  for (const app of apps) {
+    it(`${app.scope}: wraps the servers in the app's own shape, and revert puts the file back byte for byte`, async () => {
+      const path = app.path(process.platform);
+      // Copilot CLI's own spelling of a program it starts is read like any other.
+      const notes = app.scope === "copilot-cli" ? { type: "local", tools: ["*"], ...stdio() } : stdio();
+      const text = `${JSON.stringify({ mcpServers: { notes }, theirSetting: { keep: "this" } }, null, 2)}\n`;
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, text);
+
+      await adopt(app.scope, { apply: true });
+
+      const after = read(path) as unknown as { mcpServers: Record<string, Record<string, unknown>>; theirSetting: unknown };
+      expect(Object.keys(after.mcpServers)).toEqual(["hmcp"]);
+      expect(after.theirSetting).toEqual({ keep: "this" });
+      const entry = after.mcpServers["hmcp"]!;
+      for (const [key, value] of Object.entries(app.fields)) expect(entry[key]).toEqual(value);
+      if (!("type" in app.fields)) expect(entry["type"]).toBeUndefined();
+      const args = entry["args"] as string[];
+      expect(args[args.indexOf("-c") + 1]).toBe(join(app.dir(), "gateway.yaml"));
+
+      const rows = (JSON.parse(readFileSync(registry, "utf8")) as { servers: { label: string }[] }).servers;
+      expect(rows.map((r) => r.label)).toEqual([app.label]);
+
+      await runRevertCommand({ cwd: project, home, scope: app.scope, registry, write: (line) => out.push(line) });
+      expect(readFileSync(path, "utf8")).toBe(text);
+    });
+  }
 });

@@ -19,6 +19,9 @@ import { runStatusCommand } from "./status-cli.js";
 import { runSuggestCommand } from "./suggest-cli.js";
 import { createInterface } from "node:readline/promises";
 import { createNotifier, type ParkedNotice } from "./notify.js";
+import { homedir } from "node:os";
+import { runGuardHook } from "./guard.js";
+import { GuardInstallError, installGuard, uninstallGuard, type GuardScope } from "./guard-install.js";
 
 const program = new Command();
 
@@ -30,7 +33,13 @@ function collect(value: string, previous: string[]): string[] {
 program
   .name("hmcp-gateway")
   .description("Policy gateway between an agent and the MCP servers it uses.")
-  .version(VERSION);
+  .version(VERSION)
+  /*
+   * Options belong to the command they follow. Needed by `guard`, which is a
+   * command with options of its own and subcommands with the same ones: without
+   * it, `guard install --config x` hands --config to `guard`.
+   */
+  .enablePositionalOptions();
 
 program
   .command("serve", { isDefault: true })
@@ -418,7 +427,13 @@ program
   .description("Put this gateway in front of the MCP servers a client already has configured.")
   .option("--apply", "write the files and edit the client config; without it, only report", false)
   .option("--revert", "restore the servers this command replaced", false)
-  .option("--scope <scope>", "project | local | user; detected when there is only one")
+  .option(
+    "--scope <scope>",
+    "project | local | user (Claude Code), claude-desktop, cursor-project | cursor-user, " +
+      "vscode-project | vscode-user, copilot-cli, antigravity | antigravity-project, devin | devin-project, " +
+      "junie | junie-project, roo-project, codex | codex-project (Codex and the ChatGPT desktop app), windsurf; " +
+      "detected when there is only one"
+  )
   .option("--name <pair>", "rename an upstream: <original>=<name>; repeatable", collect, [] as string[])
   .option("--gateway-name <name>", "the gateway's name, which names it in the audit log", "claude-code")
   .option("--entry-name <name>", "what to call the gateway in the client's config", "hmcp")
@@ -483,6 +498,112 @@ program
         register: options.register as boolean,
         id: options.id as string | undefined
       });
+    });
+  });
+
+/*
+ * The Claude Code guard. Bare `guard` is the hook itself: Claude Code runs it
+ * before (and, with --event post, after) every tool call, with the call on
+ * stdin. `install` and `uninstall` add and remove that hook.
+ */
+const guard = program
+  .command("guard")
+  .description("Check one Claude Code tool call against policy (run by a Claude Code hook, reading it on stdin).")
+  .option("-c, --config <file>", "the toolbox's gateway.yaml, or a policy.yaml")
+  .option("--event <pre|post>", "before the call (pre, the default) or after it (post)", "pre")
+  .option("--wait <seconds>", "how long a held call waits for a person")
+  .option("--entry-name <name>", "what the toolbox is called in Claude Code; repeatable", collect, [] as string[])
+  .option("--scope <scope>", "which settings file installed this hook (user | project), so a refusal can say how to remove it")
+  .option("--project-dir <dir>", "the project, for --scope project")
+  // So `guard install --config x` gives --config to install, not to the hook command it shares a name with.
+  .enablePositionalOptions()
+  .action(async (options) => {
+    // Never through `run`: whatever goes wrong here has to come out as a refusal Claude Code reads.
+    let input = "";
+    try {
+      for await (const chunk of process.stdin) input += chunk;
+    } catch {
+      /* an unreadable stdin is not JSON, and runGuardHook refuses it as such */
+    }
+    const result = await runGuardHook({
+      config: options.config as string | undefined,
+      event: options.event as string | undefined,
+      waitSeconds: options.wait as string | undefined,
+      entryNames: options.entryName as string[],
+      scope: options.scope as string | undefined,
+      projectDir: options.projectDir as string | undefined,
+      home: homedir(),
+      input
+    });
+    if (result.stderr) process.stderr.write(escapeForDisplay(result.stderr));
+    if (result.stdout) process.stdout.write(result.stdout);
+    process.exitCode = result.exitCode;
+  });
+
+function guardScopeOf(options: Record<string, unknown>): { scope: GuardScope; projectDir?: string } {
+  const scope = options["scope"] as string;
+  if (scope !== "user" && scope !== "project") throw new GuardInstallError(`--scope must be user or project, not ${JSON.stringify(scope)}`);
+  return scope === "project"
+    ? { scope, projectDir: resolve((options["projectDir"] as string | undefined) ?? process.cwd()) }
+    : { scope };
+}
+
+guard
+  .command("install")
+  .description("Add the guard's hooks to Claude Code's settings, so every tool it uses is checked first.")
+  .requiredOption("-c, --config <file>", "the toolbox's gateway.yaml, or a policy.yaml")
+  .option("--scope <scope>", "user (all projects) | project (.claude/settings.local.json in --project-dir)", "user")
+  .option("--project-dir <dir>", "the project folder, for --scope project (default: here)")
+  .option("--wait <seconds>", "how long a held call waits for a person (default: the policy's, or 120)")
+  .option("--entry-name <name>", "what the toolbox is called in Claude Code", "hmcp")
+  .option("--local", "run this build on disk instead of a published version (default from a checkout)")
+  .option("--no-local", "run the published version, even from a checkout")
+  .option("--dry-run", "show what would be written, write nothing", false)
+  .action(async (options: Record<string, unknown>) => {
+    await run(async () => {
+      const result = installGuard({
+        ...guardScopeOf(options),
+        home: homedir(),
+        configPath: resolve(options["config"] as string),
+        ...(options["wait"] !== undefined ? { waitSeconds: Number(options["wait"]) } : {}),
+        entryName: options["entryName"] as string,
+        ...(options["local"] !== undefined ? { local: options["local"] as boolean } : {}),
+        dryRun: options["dryRun"] as boolean
+      });
+      if (result.dryRun) {
+        log(`Would write ${result.settingsPath}:`);
+        log(JSON.stringify(result.settings, null, 2));
+        return;
+      }
+      log(
+        result.changed
+          ? `Added the guard's hooks to ${result.settingsPath}.`
+          : `The guard's hooks are already in ${result.settingsPath}; nothing changed.`
+      );
+      log(`Every tool Claude Code uses -- connectors, plugins, the terminal and file edits -- is now checked by`);
+      log(`the policy in ${result.configPath} first. A call that needs your OK waits up to ${result.waitSeconds}s`);
+      log(`for you in the hardened-mcp console, under "Waiting for you".`);
+      if (result.observing) log(`That policy only observes: calls are recorded, and nothing is blocked or held.`);
+      if (result.gitignoreWarning) log(`Note: ${result.gitignoreWarning}`);
+      log(`Restart Claude Code to pick this up. \`hmcp-gateway guard uninstall\` takes it out again.`);
+    });
+  });
+
+guard
+  .command("uninstall")
+  .description("Take the guard's hooks out of Claude Code's settings, and nothing else.")
+  .option("--scope <scope>", "user | project", "user")
+  .option("--project-dir <dir>", "the project folder, for --scope project (default: here)")
+  .option("--dry-run", "say what would be removed, write nothing", false)
+  .action(async (options: Record<string, unknown>) => {
+    await run(async () => {
+      const result = uninstallGuard({ ...guardScopeOf(options), home: homedir(), dryRun: options["dryRun"] as boolean });
+      if (result.removed === 0) {
+        log(`No guard hooks installed from here were found in ${result.settingsPath}; nothing changed.`);
+        return;
+      }
+      log(`${result.dryRun ? "Would remove" : "Removed"} the guard's ${result.removed} hook entr${result.removed === 1 ? "y" : "ies"} from ${result.settingsPath}.`);
+      if (!result.dryRun) log(`Restart Claude Code to pick this up.`);
     });
   });
 
@@ -570,7 +691,8 @@ async function run(fn: () => Promise<void>): Promise<void> {
       err instanceof ExposureCommandError ||
       err instanceof AdoptCommandError ||
       err instanceof RuleCommandError ||
-      err instanceof PinCommandError
+      err instanceof PinCommandError ||
+      err instanceof GuardInstallError
     ) {
       warn(`error: ${err.message}`);
       process.exit(1);

@@ -19,7 +19,9 @@ import { loadGatewayConfig } from "./config.js";
 import { Gateway } from "./gateway.js";
 import {
   backupPath,
+  clientEditProblem,
   ClientConfigError,
+  codexHomeNote,
   isRemote,
   parseServers,
   readBackup,
@@ -31,6 +33,7 @@ import {
   writeBackup,
   writeClientConfig,
   restoreClientConfig,
+  sameJson,
   writeWholeFileBackup,
   type AdoptBackup,
   type ClaudeServer,
@@ -146,13 +149,23 @@ function out(options: { readonly write?: ((line: string) => void) | undefined })
 /** The toolbox's default name for the app it is made for. */
 function defaultNameFor(scope: Scope): string {
   if (scope === "project" || scope === "local" || scope === "user") return DEFAULT_GATEWAY_NAME;
-  if (scope.startsWith("cursor")) return "cursor";
-  if (scope.startsWith("vscode")) return "vscode";
-  return scope;
+  // "cursor-project" and "cursor-user" are both "cursor"; "copilot-cli" stays as it is.
+  return scope.replace(/-(project|user)$/, "");
 }
 
 /** Scopes that belong to the person rather than to one project folder. */
-const USER_WIDE = new Set<string>(["user", "claude-desktop", "cursor-user", "vscode-user", "windsurf"]);
+const USER_WIDE = new Set<string>([
+  "user",
+  "claude-desktop",
+  "cursor-user",
+  "vscode-user",
+  "windsurf",
+  "copilot-cli",
+  "antigravity",
+  "devin",
+  "junie",
+  "codex"
+]);
 
 /** Where the generated pair lives for this scope. */
 function generatedDir(target: ScopeTarget, options: AdoptCommandOptions): string {
@@ -763,7 +776,7 @@ function secretsPathFor(options: AdoptCommandOptions): string {
 }
 
 /** A locked-key name for one header or env setting of one server, unused or already holding this value. */
-function headerSecretName(store: SecretStore, upstream: string, header: string, value: string): string {
+export function headerSecretName(store: SecretStore, upstream: string, header: string, value: string): string {
   const base = `${upstream}.${header.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "")}`.slice(0, 60);
   for (let n = 1; ; n++) {
     const name = n === 1 ? base : `${base}-${n}`;
@@ -773,7 +786,7 @@ function headerSecretName(store: SecretStore, upstream: string, header: string, 
 }
 
 /** True when an env value is a key written out: a literal (not `${VAR}`) whose name or shape says so. */
-function isLiteralKey(name: string, value: string | undefined): value is string {
+export function isLiteralKey(name: string, value: string | undefined): value is string {
   if (typeof value !== "string" || value === "" || /\$\{[^}]*\}/.test(value)) return false;
   return KEYISH_NAME.test(name) || SECRET_VALUE_PATTERNS.some((p) => p.regex.test(value));
 }
@@ -1251,7 +1264,7 @@ async function adoptEngine(
   }
 
   const file = readClientConfig(target.scope, scopeOptions);
-  const parsed = parseServers(file.servers);
+  const parsed = parseServers(file.servers, { httpOnly: target.httpOnly });
   const { malformed } = parsed;
   // Copied because an already-adopted scope has its gateway entry removed from
   // the set before planning.
@@ -1259,6 +1272,16 @@ async function adoptEngine(
 
   write(`Client config: ${target.path}`);
   write(`Scope:         ${target.scope} (${target.where})`);
+
+  const codexNote = codexHomeNote(target, options.home ?? homedir());
+  if (codexNote) write(`Note: Codex is ${codexNote}.`);
+
+  // A file whose servers are in a form that cannot be changed safely: listed, never edited.
+  const editProblem = clientEditProblem(file);
+  if (editProblem) {
+    if (options.apply) throw new AdoptCommandError(editProblem);
+    write(`Note: ${editProblem}`);
+  }
 
   /*
    * An existing gateway entry means this scope has been adopted before, and
@@ -1326,8 +1349,8 @@ async function adoptEngine(
     if (backup.generated.length === 0 && servers.size > 1) {
       throw new AdoptCommandError(
         `"${existing[0]}" in ${target.path} is a toolbox connected from the console, not one adopt wrote, so ` +
-          `adopt will not rewrite it. Add the other servers to that toolbox from the console, or undo the ` +
-          `connection first and adopt then.`
+          `adopt will not rewrite it. To move the app's other servers into that toolbox, open the console, go to ` +
+          `Connections and press "Bring in servers" for this app; or undo the connection first and adopt then.`
       );
     }
     existingConfigPath = configPathOf(existing[1]);
@@ -1731,7 +1754,8 @@ function installEntry(args: InstallArgs): string | undefined {
   const configPath = options.relativeConfig
     ? relative(dirname(target.path), generated.configPath)
     : generated.configPath;
-  servers[entryName] = emitClientEntry(merged, { configPath, command, args: commandArgs });
+  // The app's own fields first (VS Code's `type: "stdio"`), as connecting from the console writes them.
+  servers[entryName] = { ...target.stdioFields, ...emitClientEntry(merged, { configPath, command, args: commandArgs }) };
 
   writeClientConfig(file, servers);
   write(`Rewrote ${target.path}: ${adopted.length} entr(ies) replaced by "${entryName}"`);
@@ -1822,7 +1846,7 @@ interface Registration {
 function registryLabel(target: ScopeTarget, options: AdoptCommandOptions): { label: string; idHint: string } {
   const app = target.client.replace(/ \((this|all) projects?\)$/, "");
   if (USER_WIDE.has(target.scope)) {
-    const label = target.scope === "user" || target.scope.endsWith("-user") ? `${app}, all projects` : app;
+    const label = target.scope === "user" || target.client.endsWith("(all projects)") ? `${app}, all projects` : app;
     return { label, idHint: defaultNameFor(target.scope) };
   }
   const folder = basename(resolve(options.cwd ?? process.cwd())) || "project";
@@ -2029,7 +2053,7 @@ function appsStillUsing(
   for (const target of scopeTargets(scopeOptions)) {
     if (target.scope === undoing.scope) continue;
     try {
-      const { servers } = parseServers(readClientConfig(target.scope, scopeOptions).servers);
+      const { servers } = parseServers(readClientConfig(target.scope, scopeOptions).servers, { httpOnly: target.httpOnly });
       const uses = [...servers.values()].some((server) => {
         if (isRemote(server)) return false;
         const i = server.args.indexOf("-c");
@@ -2101,8 +2125,9 @@ async function revertEngine(
    * sitting there now is something the user added on purpose, and it is not
    * this command's to overwrite on the way to undoing its own work.
    */
+  // The very entry being restored (the app wrote its old list back) needs nothing, and is no collision.
   const collisions = Object.keys(backup!.replaced).filter(
-    (name) => servers[name] !== undefined && name !== backup!.gateway_entry_name
+    (name) => servers[name] !== undefined && name !== backup!.gateway_entry_name && !sameJson(servers[name], backup!.replaced[name])
   );
   if (collisions.length > 0) {
     throw new AdoptCommandError(
@@ -2273,9 +2298,17 @@ function looksInstalled(target: ScopeTarget, home: string): boolean {
     case "user":
     case "local":
       return existsSync(join(home, ".claude"));
+    case "junie":
+    case "junie-project":
+      // Junie's file is in an `mcp` folder of its own, made only when a server is added.
+      return existsSync(dirname(dirname(target.path)));
     case "project":
     case "cursor-project":
     case "vscode-project":
+    case "antigravity-project":
+    case "devin-project":
+    case "roo-project":
+    case "codex-project":
       // A project file is about the folder, not an installed app.
       return existsSync(dirname(target.path));
     default:
@@ -2309,7 +2342,7 @@ export function detectClients(
     };
     try {
       const file = readClientConfig(target.scope, scopeOptions);
-      const { servers } = parseServers(file.servers);
+      const { servers } = parseServers(file.servers, { httpOnly: target.httpOnly });
       const backup = readBackup(target);
       return {
         ...base,

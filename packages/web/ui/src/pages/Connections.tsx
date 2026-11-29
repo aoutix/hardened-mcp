@@ -29,6 +29,8 @@ import { cx } from "../kit/util";
 import { AddServerFlow, resetAddServerFlow } from "./add/AddServerFlow";
 import { ConnectWizard } from "./connections/ConnectWizard";
 import { CreateGateway } from "./connections/CreateGateway";
+import { GithubDoorsCard } from "./connections/GithubDoors";
+import { GuardCard } from "./connections/GuardCard";
 import { GatewaySettings, type SettingsTab } from "./connections/GatewaySettings";
 import { processState } from "./connections/ProcessControl";
 import { LIVE_STATE, errorText, healthWithFailures, plain, sentence } from "./connections/words";
@@ -105,6 +107,9 @@ export function ConnectionsPage() {
             </div>
           </section>
 
+          <GithubDoorsCard />
+          <GuardCard servers={servers} serverId={serverId} />
+
           <Activity servers={servers} />
         </div>
       )}
@@ -177,7 +182,7 @@ function Welcome() {
   const { nav } = usePage();
   const steps: [string, string][] = [
     ["Add a server", "Pick one from the list, such as Files on this computer or GitHub. You're walked through it, and you test it before anything is saved."],
-    ["Connect your AI app", "One click adds your toolbox to Claude Desktop, Claude Code, Cursor, VS Code or Windsurf. Restart the app once."],
+    ["Connect your AI app", "One click adds your toolbox to Claude Desktop, Claude Code, Cursor, VS Code, Codex, the ChatGPT desktop app, GitHub Copilot CLI, Antigravity CLI, Devin Desktop, Junie or Roo Code. Restart the app once."],
     ["Decide what needs you", "Tools that only look run freely. Changes wait for you to say yes, and you can adjust that any time."]
   ];
   return (
@@ -204,7 +209,7 @@ function Welcome() {
           <a href={withQuery(nav, { connect: "1" })} onClick={intercept} className="font-semibold text-white underline underline-offset-2">
             Connect that app
           </a>{" "}
-          and they move behind your toolbox.
+          and bring its servers into your toolbox.
         </p>
       </Card>
       <Card title="How it works">
@@ -458,7 +463,11 @@ const ADMIN: Record<string, string> = {
   "exposure.enable": "Tool turned back on",
   "approval.decide": "Call answered",
   "standing_grant.create": "Pre-approval given",
-  "standing_grant.revoke": "Pre-approval withdrawn"
+  "standing_grant.revoke": "Pre-approval withdrawn",
+  "github.claude-code.block": "GitHub blocked in Claude Code",
+  "github.claude-code.unblock": "GitHub block in Claude Code undone",
+  "github.changes.on": "GitHub changes switched on",
+  "github.changes.off": "GitHub set back to only looking"
 };
 
 function Activity({ servers }: { servers: ServerSummary[] }) {

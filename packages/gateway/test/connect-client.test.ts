@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 import { readRegistry, writeRegistry } from "hmcp-core";
 import { adoptApply, adoptRevert, detectClients } from "../src/adopt-cli.js";
-import { scopeTargets } from "../src/client-config.js";
+import { parseServers, readClientConfig, scopeTargets } from "../src/client-config.js";
 import { connectClient, pathFor, stableNodePath } from "../src/connect-client.js";
 
 /**
@@ -268,5 +268,148 @@ describe("adopt's own entry", () => {
     const { command } = clientCommand({ local: true });
     expect(command).toBe(stableNodePath());
     if (stableNodePath() !== process.execPath) expect(command).not.toBe(process.execPath);
+  });
+});
+
+/**
+ * The other apps that keep MCP servers in a JSON file: GitHub Copilot CLI,
+ * Antigravity CLI (formerly Gemini CLI), Devin Desktop (formerly Windsurf),
+ * Junie and Roo Code. Each one: where its file is on each platform, what its
+ * entry looks like, and an undo that gives the file back byte for byte.
+ */
+describe("the other JSON apps", () => {
+  interface App {
+    scope: string;
+    path: (platform: string) => string;
+    /** Fields the entry carries beside command, args and env. */
+    fields: Record<string, unknown>;
+    hint: RegExp;
+    /** For a project file: the name its backup gets under <project>/.hmcp/backups. */
+    stem?: string;
+  }
+  const apps: App[] = [
+    {
+      scope: "copilot-cli",
+      path: () => join(home, ".copilot", "mcp-config.json"),
+      fields: { type: "local", tools: ["*"] },
+      hint: /GitHub Copilot CLI/
+    },
+    { scope: "antigravity", path: () => join(home, ".gemini", "config", "mcp_config.json"), fields: {}, hint: /Antigravity CLI/ },
+    {
+      scope: "antigravity-project",
+      path: () => join(project, ".agents", "mcp_config.json"),
+      fields: {},
+      hint: /Antigravity CLI/,
+      stem: ".agents-mcp_config.json"
+    },
+    {
+      scope: "devin",
+      path: (platform) =>
+        platform === "win32" ? join(home, "AppData", "Roaming", "devin", "mcp_config.json") : join(home, ".config", "devin", "mcp_config.json"),
+      fields: {},
+      hint: /Devin Desktop/
+    },
+    { scope: "devin-project", path: () => join(project, ".devin", "mcp_config.json"), fields: {}, hint: /Devin Desktop/, stem: ".devin-mcp_config.json" },
+    { scope: "junie", path: () => join(home, ".junie", "mcp", "mcp.json"), fields: {}, hint: /Junie/ },
+    { scope: "junie-project", path: () => join(project, ".junie", "mcp", "mcp.json"), fields: {}, hint: /Junie/, stem: ".junie-mcp-mcp.json" },
+    { scope: "roo-project", path: () => join(project, ".roo", "mcp.json"), fields: {}, hint: /Roo Code/, stem: ".roo-mcp.json" }
+  ];
+
+  it("knows where each one keeps its servers, on every platform, under mcpServers", () => {
+    for (const platform of ["darwin", "linux", "win32"]) {
+      const byScope = Object.fromEntries(scopeTargets({ cwd: project, home, platform }).map((t) => [t.scope, t]));
+      for (const app of apps) {
+        expect(byScope[app.scope]!.path, `${app.scope} on ${platform}`).toBe(app.path(platform));
+        expect(byScope[app.scope]!.key).toBe("mcpServers");
+      }
+    }
+    // Windsurf's file is still read, under a name that says what it is now.
+    expect(scopeTargets({ cwd: project, home }).find((t) => t.scope === "windsurf")!.client).toBe(
+      "Windsurf (now Devin Desktop; older settings file)"
+    );
+  });
+
+  for (const app of apps) {
+    it(`${app.scope}: adds the app's own entry beside its servers, and undo gives the file back byte for byte`, async () => {
+      const file = app.path("darwin");
+      const original = `${JSON.stringify(
+        { mcpServers: { mine: { command: "/usr/bin/true", args: ["a"] } }, theirSetting: { keep: true } },
+        null,
+        4
+      )}\n`;
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, original);
+
+      const result = await connectClient({ scope: app.scope as never, cwd: project, home, platform: "darwin", gatewayConfigPath: gatewayYaml });
+      expect(result.configPath).toBe(file);
+      expect(result.restartHint).toMatch(app.hint);
+
+      const written = read(file);
+      expect(written.theirSetting).toEqual({ keep: true });
+      expect(written.mcpServers.mine).toEqual({ command: "/usr/bin/true", args: ["a"] });
+      const entry = written.mcpServers.hmcp;
+      expect(entry.args.slice(-3)).toEqual(["serve", "-c", gatewayYaml]);
+      expect(Object.keys(entry).sort()).toEqual(["args", "command", "env", ...Object.keys(app.fields)].sort());
+      for (const [key, value] of Object.entries(app.fields)) expect(entry[key]).toEqual(value);
+
+      // A project's backups go under its own .hmcp, never beside a file people commit.
+      if (app.stem) {
+        expect(result.backupPath).toBe(join(project, ".hmcp", "backups", `${app.stem}.adopt-backup.json`));
+        expect(existsSync(join(project, ".hmcp", "backups", `${app.stem}.hmcp-backup`))).toBe(true);
+        expect(existsSync(`${file}.hmcp-backup`)).toBe(false);
+      }
+
+      const reverted = await adoptRevert({ scope: app.scope as never, cwd: project, home, registry: join(root, "r.json") });
+      expect(reverted.fileRestored).toBe("bytes");
+      expect(readFileSync(file, "utf8")).toBe(original);
+    });
+
+    it(`${app.scope}: reads a remote server written as serverUrl or url, and a Copilot-style local one`, () => {
+      const file = app.path("darwin");
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(
+        file,
+        JSON.stringify({
+          mcpServers: {
+            byServerUrl: { serverUrl: "https://example.com/mcp", headers: { "x-api-key": "k" } },
+            byUrl: { url: "https://example.com/sse" },
+            typed: { type: "http", url: "https://example.com/mcp" },
+            local: { type: "local", command: "/usr/bin/true", args: ["a"], tools: ["*"] }
+          }
+        })
+      );
+      const config = readClientConfig(app.scope as never, { cwd: project, home, platform: "darwin" });
+      const { servers, malformed } = parseServers(config.servers, { httpOnly: config.target.httpOnly });
+      expect(malformed).toEqual([]);
+      expect(servers.get("byServerUrl")).toMatchObject({ type: "http", url: "https://example.com/mcp", headers: { "x-api-key": "k" } });
+      // Antigravity CLI speaks Streamable HTTP only, so a path ending /sse is no sign of SSE there.
+      const httpOnly = app.scope.startsWith("antigravity");
+      expect(config.target.httpOnly ?? false).toBe(httpOnly);
+      expect(servers.get("byUrl")).toMatchObject({ type: httpOnly ? "http" : "sse", url: "https://example.com/sse" });
+      expect(servers.get("typed")).toMatchObject({ type: "http" });
+      expect(servers.get("local")).toMatchObject({ type: "stdio", command: "/usr/bin/true", args: ["a"] });
+    });
+  }
+
+  it("says both entries may show in VS Code when Copilot CLI and VS Code are both connected, either way round", async () => {
+    const both = /may both appear in VS Code/;
+    // The platform this runs on throughout, because undo finds VS Code's file by it.
+    const connect = (scope: "copilot-cli" | "vscode-user") => connectClient({ scope, cwd: project, home, gatewayConfigPath: gatewayYaml });
+    const undo = (scope: "copilot-cli" | "vscode-user") => adoptRevert({ scope, cwd: project, home, registry: join(root, "r.json") });
+
+    expect((await connect("copilot-cli")).restartHint).not.toMatch(both);
+    expect((await connect("vscode-user")).restartHint).toMatch(both);
+
+    await undo("copilot-cli");
+    await undo("vscode-user");
+    expect((await connect("vscode-user")).restartHint).not.toMatch(both);
+    expect((await connect("copilot-cli")).restartHint).toMatch(both);
+  });
+
+  it("reports Junie as installed when its folder is there, before it has an mcp folder", () => {
+    mkdirSync(join(home, ".junie"), { recursive: true });
+    const byScope = Object.fromEntries(detectClients({ cwd: project, home, platform: "darwin" }).map((c) => [c.scope, c]));
+    expect(byScope["junie"]).toMatchObject({ installed: true, exists: false });
+    expect(byScope["copilot-cli"]!.installed).toBe(false);
   });
 });
