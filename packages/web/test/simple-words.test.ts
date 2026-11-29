@@ -10,6 +10,7 @@ import {
   whySentence,
   type WhyContext
 } from "../ui/src/pages/tools/simple-words";
+import { flagsOf } from "../ui/src/pages/tools/model";
 
 /*
  * The Tools page's simple view, in words. The founders' case was a GitHub
@@ -42,6 +43,8 @@ const tool = (name: string, effect: string | null, kind: Kind, over: Partial<Too
     exposure: { disabled: false, setBy: null, setAt: null, reason: null, policyWouldExpose: true },
     args: [],
     schemaClosed: null,
+    unboundedInputs: [],
+    unboundedOpen: false,
     standingGrants: [],
     ...over
   }) as ToolProtection;
@@ -263,6 +266,22 @@ describe("warning flags on a group line (item 2)", () => {
     ]);
     expect(groupFlags([limited("f", "read", "deny")], new Set())).toEqual([{ key: "bounds", text: "1 has limits", tone: "neutral" }]);
     expect(groupFlags([tool("c", "read", "allow")], new Set())).toEqual([]);
+  });
+
+  /*
+   * A tool whose limits let every other input through. The flag is neutral,
+   * like "Has limits", and the group line counts the inputs, not the tools:
+   * "3 inputs unlimited" across two tools.
+   */
+  it("says when a tool's limits leave some inputs unlimited, counting the inputs", () => {
+    const open = (name: string, inputs: string[]) => ({ ...limited(name, "write", "deny"), unboundedInputs: inputs });
+    expect(flagsOf(open("a", ["force"]), false)).toContainEqual({ key: "unbounded", text: "Some inputs unlimited", tone: "neutral" });
+    expect(flagsOf(limited("b", "write", "deny"), false).map((f) => f.key)).not.toContain("unbounded");
+    expect(groupFlags([open("a", ["force", "amount_cents"]), open("b", ["force"])], new Set())).toEqual([
+      { key: "bounds", text: "2 have limits", tone: "neutral" },
+      { key: "unbounded", text: "3 inputs unlimited", tone: "neutral" }
+    ]);
+    expect(groupFlags([open("a", ["force"])], new Set())).toContainEqual({ key: "unbounded", text: "1 input unlimited", tone: "neutral" });
   });
 });
 

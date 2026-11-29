@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { ToolProtection } from "../../api";
 import { Button, Checkbox, Field, IconButton, NumberInput, Segmented, Select, TagInput, TextInput } from "../../kit";
-import { LIMIT_LABEL, limitsFor, type Limit, type LimitKey } from "./model";
+import { LIMIT_LABEL, andList, caughtInputs, limitsFor, type Caught, type Limit, type LimitKey } from "./model";
 
 /**
  * The limits editor's own state.
@@ -11,9 +11,15 @@ import { LIMIT_LABEL, limitsFor, type Limit, type LimitKey } from "./model";
  * and `toArgs` drops those. Keys this editor does not offer but the server
  * accepts (`sum_max`, `count_max`, `const`) ride along in `carried` untouched,
  * so editing a rule never quietly removes a limit somebody wrote by hand.
+ *
+ * `any` is "Allow any value": an empty limit, `{}`, which claims the input
+ * with no limit on it, so "anything else the tool is sent" doesn't catch it.
  */
 export type DraftValue = number | string | string[] | null;
-export type Draft = Record<string, { values: Partial<Record<LimitKey, DraftValue>>; optional: boolean; carried: Limit }>;
+export type Draft = Record<
+  string,
+  { values: Partial<Record<LimitKey, DraftValue>>; optional: boolean; carried: Limit; any?: boolean }
+>;
 
 const EDITABLE: readonly LimitKey[] = ["max", "min", "enum", "maxLength", "maxItems", "within", "host"];
 
@@ -29,7 +35,8 @@ export function draftFrom(constraints: Record<string, Limit> | undefined | null)
         (carried as Record<string, unknown>)[k] = v;
       }
     }
-    out[path] = { values, optional: c.optional === true, carried };
+    const any = Object.keys(values).length === 0 && Object.keys(carried).length === 0;
+    out[path] = { values, optional: c.optional === true, carried, ...(any ? { any } : {}) };
   }
   return out;
 }
@@ -52,7 +59,7 @@ function castEnum(values: string[], type: string | undefined): (string | number 
   });
 }
 
-/** The `args` to send. An input with nothing filled in is left out. */
+/** The `args` to send. An input with nothing filled in is left out, unless it was let take any value. */
 export function toArgs(draft: Draft, tool: ToolProtection): Record<string, Limit> {
   const out: Record<string, Limit> = {};
   for (const [path, d] of Object.entries(draft)) {
@@ -62,11 +69,49 @@ export function toArgs(draft: Draft, tool: ToolProtection): Record<string, Limit
       if (isEmpty(v)) continue;
       c[k] = k === "enum" ? castEnum(v as string[], type) : k === "within" ? (v as string).trim() : v;
     }
-    if (Object.keys(c).length === 0) continue;
+    if (Object.keys(c).length === 0 && !d.any) continue;
     if (d.optional) c["optional"] = true;
     out[path] = c as Limit;
   }
   return out;
+}
+
+export type UnknownArgs = "allow" | "deny" | "approve";
+
+/**
+ * What happens to anything else the tool is sent: an input no limit mentions.
+ *
+ * `chosen` is null until somebody picks, and then the answer follows the one
+ * for a call outside the limits, as the server does for a draft that says
+ * nothing. Limiting `amount` means "only calls like this", and letting
+ * `force: true` through unchecked would protect less than that reads. With no
+ * limits it is "allow", since every input is then unmentioned and anything
+ * else would refuse every call that has one.
+ *
+ * `hadLimits` says the rule in force has limits. When this edit removes the
+ * last of them, the answer goes back to "allow", whatever was picked, so no
+ * hidden block is sent. A rule that never had limits keeps what it says: one
+ * written to block everything it is sent is not loosened by being opened.
+ */
+export function unknownArgsFor(
+  chosen: UnknownArgs | null,
+  limited: boolean,
+  onViolation: "deny" | "approve",
+  hadLimits = false
+): UnknownArgs {
+  if (limited) return chosen ?? onViolation;
+  return hadLimits ? "allow" : (chosen ?? "allow");
+}
+
+/** Why one input is caught, after its name: "required: every call sends it, so…". */
+function caughtText(c: Caught, unknown: "deny" | "approve"): string {
+  if (c.required) return `required: every call sends it, so every call would ${unknown === "approve" ? "ask you first" : "be blocked"}`;
+  if (c.only) {
+    return `only ${andList(c.only)} ${c.only.length === 1 ? "has a limit" : "have limits"}, so anything else inside it, or an empty ${
+      c.list ? "list" : "one"
+    }, is caught too`;
+  }
+  return `a call that sends it ${unknown === "approve" ? "asks you first" : "is blocked"}`;
 }
 
 export function LimitsEditor({
@@ -76,19 +121,36 @@ export function LimitsEditor({
   onViolation,
   setOnViolation,
   unknownArgs,
-  setUnknownArgs
+  setUnknownArgs,
+  approvalsOff = false,
+  hadLimits = false
 }: {
   tool: ToolProtection;
   draft: Draft;
   setDraft: (d: Draft) => void;
   onViolation: "deny" | "approve";
   setOnViolation: (v: "deny" | "approve") => void;
-  unknownArgs: "allow" | "deny" | "approve";
-  setUnknownArgs: (v: "allow" | "deny" | "approve") => void;
+  /** Null until somebody picks; see `unknownArgsFor`. */
+  unknownArgs: UnknownArgs | null;
+  setUnknownArgs: (v: UnknownArgs) => void;
+  /** Approvals are switched off on this toolbox, so "Ask me first" is a refusal. */
+  approvalsOff?: boolean;
+  /** The rule in force has limits; see `unknownArgsFor`. */
+  hadLimits?: boolean;
 }) {
   const [extra, setExtra] = useState("");
   // Inputs from the schema first, then any path a rule names that the schema does not (items[].qty).
   const paths = [...new Set([...tool.args.map((a) => a.name), ...Object.keys(draft)])];
+  const limitPaths = Object.keys(toArgs(draft, tool));
+  const limited = limitPaths.length > 0;
+  const unknown = unknownArgsFor(unknownArgs, limited, onViolation, hadLimits);
+  const caught = unknown === "allow" ? [] : caughtInputs(tool, limitPaths);
+  const allowAny = (path: string) => setDraft({ ...draft, [path]: { values: {}, optional: false, carried: {}, any: true } });
+  const forget = (path: string) => {
+    const next = { ...draft };
+    delete next[path];
+    setDraft(next);
+  };
 
   const update = (path: string, fn: (d: Draft[string]) => Draft[string]) => {
     const cur = draft[path] ?? { values: {}, optional: false, carried: {} };
@@ -137,6 +199,14 @@ export function LimitsEditor({
                       onRemove={() => setValue(path, key, undefined)}
                     />
                   ))}
+                </div>
+              )}
+              {d?.any && present.length === 0 && (
+                <div className="mt-2 flex flex-wrap items-center gap-2 text-[13px] text-soft">
+                  Any value is let through.
+                  <Button size="sm" variant="ghost" onClick={() => forget(path)}>
+                    Undo
+                  </Button>
                 </div>
               )}
               {Object.keys(d?.carried ?? {}).length > 0 && (
@@ -196,19 +266,52 @@ export function LimitsEditor({
             ]}
           />
         </Field>
-        <Field label="Inputs no limit mentions" technical="unknown_args">
-          <Segmented
-            label="Inputs no limit mentions"
-            value={unknownArgs}
-            onChange={setUnknownArgs}
-            options={[
-              { value: "allow", label: "Allow" },
-              { value: "approve", label: "Ask me" },
-              { value: "deny", label: "Block" }
-            ]}
-          />
-        </Field>
+        {/* Shown once there are limits, or while a rule without any still blocks or asks. */}
+        {(limited || unknown !== "allow") && (
+          <Field
+            label="Anything else the tool is sent"
+            technical="unknown_args"
+            help="Inputs your limits don't mention. Letting them through means an extra input like force: true isn't checked."
+          >
+            <Segmented
+              label="Anything else the tool is sent"
+              value={unknown}
+              onChange={setUnknownArgs}
+              options={[
+                { value: "deny", label: "Block it" },
+                { value: "approve", label: "Ask me first" },
+                { value: "allow", label: "Let it through" }
+              ]}
+            />
+          </Field>
+        )}
       </div>
+
+      {unknown === "approve" && approvalsOff && (
+        <p className="text-[13px] font-medium text-warn">
+          Approvals are switched off on this toolbox, so “Ask me first” means refused for now.
+        </p>
+      )}
+      {caught.length > 0 && (unknown === "deny" || unknown === "approve") && (
+        <div className="rounded-2xl bg-sunken p-4">
+          <p className="text-[13px] font-semibold">What this catches</p>
+          {!limited && (
+            <p className="mt-1 text-[13px] text-muted">There are no limits, so every call that sends any input is caught.</p>
+          )}
+          <ul className="mt-2 space-y-2">
+            {caught.map((c) => (
+              <li key={c.name} className="flex flex-wrap items-center justify-between gap-2 text-[13px]">
+                <span className={c.required ? "font-medium text-warn" : "text-muted"}>
+                  <code className="font-mono">{c.name}</code> — {caughtText(c, unknown)}
+                </span>
+                <Button size="sm" onClick={() => allowAny(c.name)}>
+                  Allow any value
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </div>
   );
 

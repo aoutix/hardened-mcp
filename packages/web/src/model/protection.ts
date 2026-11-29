@@ -3,6 +3,7 @@ import {
   decide,
   globMatch,
   parseArgPath,
+  type PathSegment,
   grantBoundGaps,
   grantConstraints,
   grantCoversTool,
@@ -178,6 +179,23 @@ export interface ToolProtection {
    * `true` closed, `false` explicitly open, `null` the upstream did not say.
    */
   readonly schemaClosed: boolean | null;
+  /**
+   * The top-level inputs the governing rule's limits leave unlimited.
+   *
+   * Only for a rule that has limits and lets every other input through
+   * (`unknown_args: allow`): such a rule reads as protecting the whole tool,
+   * while an extra input like `force: true` is never checked. A bound on any
+   * path under an input (`meta.tag`, `items[].qty`) covers it. Names only,
+   * never values. Empty when the rule has no limits, or blocks or asks about
+   * the inputs they don't mention, since then nothing is let through unseen.
+   */
+  readonly unboundedInputs: readonly string[];
+  /**
+   * The tool accepts inputs its schema doesn't name, somewhere the limits
+   * don't fully reach, so `unboundedInputs` is not the whole list. Without
+   * this the console would read as complete when it is not.
+   */
+  readonly unboundedOpen: boolean;
   readonly standingGrants: readonly {
     readonly grantId: string;
     readonly reason: string;
@@ -451,6 +469,60 @@ function boundsArg(rule: Rule, name: string): boolean {
   return false;
 }
 
+type Segments = readonly PathSegment[];
+
+const sameStep = (a: PathSegment, b: PathSegment) => a.kind === b.kind && (a.kind === "items" || a.name === (b as typeof a).name);
+/** True when `inner` is `outer` or sits beneath it, compared as patterns. */
+const atOrUnder = (inner: Segments, outer: Segments) =>
+  outer.length <= inner.length && outer.every((step, i) => sameStep(step, inner[i]!));
+const pathText = (at: Segments) =>
+  at.map((s, i) => (s.kind === "items" ? "[]" : i === 0 ? s.name : `.${s.name}`)).join("");
+const asNode = (raw: unknown) => (typeof raw === "object" && raw !== null && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {});
+
+/**
+ * What the matched rule's limits leave unlimited, walked through the input
+ * schema the way `findUnknownArgs` walks a call.
+ *
+ * A bound claims its own path and everything under it, and nothing beside it:
+ * `meta.tag` leaves `meta.other` unclaimed, and `items[].qty` leaves
+ * `items[].sku`. So an input no bound touches is listed whole, one a bound
+ * reaches into is walked, and one a bound claims is skipped. Where the schema
+ * leaves room for inputs it doesn't name, the list cannot be complete, and
+ * `unboundedOpen` says so. Only for a rule with limits that lets everything
+ * else through, and not for one that blocks the tool anyway.
+ */
+function unboundedOf(rule: Rule | undefined, inputSchema: unknown): { unboundedInputs: string[]; unboundedOpen: boolean } {
+  const none = { unboundedInputs: [], unboundedOpen: false };
+  if (!rule || rule.decision === "deny" || rule.unknown_args !== "allow") return none;
+  const specs: Segments[] = [];
+  for (const spec of Object.keys(rule.args ?? {})) {
+    const parsed = parseArgPath(spec);
+    if (parsed.ok) specs.push(parsed.segments);
+  }
+  if (specs.length === 0) return none;
+
+  const inputs: string[] = [];
+  let open = false;
+  const place = (at: Segments, node: unknown) => {
+    if (specs.some((spec) => atOrUnder(at, spec))) return;
+    if (specs.some((spec) => spec.length > at.length && atOrUnder(spec, at))) visit(at, node);
+    else inputs.push(pathText(at));
+  };
+  // `at` is reached into by some bound but claimed by none.
+  const visit = (at: Segments, raw: unknown) => {
+    const node = asNode(raw);
+    if (node["type"] === "array" || node["items"] !== undefined) {
+      place([...at, { kind: "items" }], node["items"]);
+      return;
+    }
+    const props = node["properties"];
+    if (typeof props !== "object" || props === null || node["additionalProperties"] !== false) open = true;
+    for (const [name, child] of Object.entries(asNode(props))) place([...at, { kind: "key", name }], child);
+  };
+  visit([], inputSchema);
+  return { unboundedInputs: inputs, unboundedOpen: open };
+}
+
 export function toolProtection(
   server: LoadedServer,
   tool: ToolSurfaceEntry,
@@ -517,6 +589,7 @@ export function toolProtection(
     })),
     schemaClosed:
       schema.additionalProperties === false ? true : schema.additionalProperties === true ? false : null,
+    ...unboundedOf(matchedRule, tool.inputSchema),
     standingGrants: grants.map((grant) => {
       const match = grantCoversTool(grant, tool.name, decision.effect);
       return {

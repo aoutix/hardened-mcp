@@ -18,16 +18,19 @@ import {
   useToast,
   type IconName
 } from "../../kit";
-import { LimitsEditor, draftFrom, hasBlank, toArgs, type Draft } from "./LimitsEditor";
+import { LimitsEditor, draftFrom, hasBlank, toArgs, unknownArgsFor, type Draft, type UnknownArgs } from "./LimitsEditor";
 import {
   STALE_TEXT,
   UNKNOWN_ARGS_TEXT,
+  andList,
   effectOf,
   errorText,
   handWritten,
   isStale,
   limitLines,
+  outsideLimits,
   plainMessage,
+  requiredCaught,
   type Limit
 } from "./model";
 
@@ -85,7 +88,10 @@ export function RuleDialog({
   const [editLimits, setEditLimits] = useState(false);
   const [draft, setDraft] = useState<Draft>(() => draftFrom(tool.bounds?.constraints as Record<string, Limit> | undefined));
   const [onViolation, setOnViolation] = useState<"deny" | "approve">(tool.bounds?.onViolation ?? "deny");
-  const [unknownArgs, setUnknownArgs] = useState<"allow" | "deny" | "approve">(tool.bounds?.unknownArgs ?? "allow");
+  // Null until somebody picks: the server then follows the answer for a call
+  // outside the limits, and the editor shows that. Limits already in force
+  // keep what they say today.
+  const [unknownArgs, setUnknownArgs] = useState<UnknownArgs | null>(tool.bounds?.unknownArgs ?? null);
   const [ackOverride, setAckOverride] = useState(false);
   const [ackDrop, setAckDrop] = useState(false);
   const [ackDestructive, setAckDestructive] = useState(false);
@@ -106,11 +112,7 @@ export function RuleDialog({
     if (!effect || !decision) return null;
     const b: Record<string, unknown> = { tool: tool.name, effect, decision };
     if (reason.trim()) b["reason"] = reason.trim();
-    if (editLimits) {
-      b["args"] = toArgs(draft, tool);
-      b["on_violation"] = onViolation;
-      b["unknown_args"] = unknownArgs;
-    }
+    if (editLimits) Object.assign(b, limitsBody(tool, draft, onViolation, unknownArgs));
     return b;
   }, [tool, effect, decision, reason, editLimits, draft, onViolation, unknownArgs]);
 
@@ -132,7 +134,7 @@ export function RuleDialog({
         if (!editLimits) {
           setDraft(draftFrom(p.bounds?.constraints as Record<string, Limit> | undefined));
           setOnViolation(p.bounds?.onViolation ?? "deny");
-          setUnknownArgs(p.bounds?.unknownArgs ?? "allow");
+          setUnknownArgs(p.bounds?.unknownArgs ?? null);
         }
       })
       .catch((err) => live && setPreviewError(errorText(err)));
@@ -309,9 +311,7 @@ export function RuleDialog({
                   : editLimits
                     ? "Set the values this tool may be called with."
                     : shownBounds
-                      ? last?.carriedFrom
-                        ? `Carried over from the rule ${last.carriedFrom}, which governs it today: ${limitLines(shownBounds).join("; ")}.`
-                        : `Kept as they are: ${limitLines(shownBounds).join("; ")}.`
+                      ? keptSentence(shownBounds, last?.carriedFrom ?? null)
                       : "None. Every input is passed on as your AI sends it."}
               </p>
             </div>
@@ -331,6 +331,8 @@ export function RuleDialog({
                 setOnViolation={setOnViolation}
                 unknownArgs={unknownArgs}
                 setUnknownArgs={setUnknownArgs}
+                approvalsOff={approvalsOff}
+                hadLimits={hadLimits(tool)}
               />
               {blank && <p className="mt-3 text-[13px] font-medium text-warn">Fill in every limit you added, or remove it.</p>}
             </div>
@@ -411,6 +413,45 @@ export function RuleDialog({
       </div>
     </Dialog>
   );
+}
+
+/**
+ * The limits kept when the editor stays shut. A rule can block "anything
+ * else" with no limits listed, and "Kept as they are: ." would say nothing;
+ * then it says that there are none and what happens to the rest.
+ */
+export function keptSentence(bounds: NonNullable<ToolRulePreview["bounds"]>, carriedFrom: string | null): string {
+  const lines = limitLines(bounds);
+  if (lines.length === 0) return `No limits on its inputs. ${UNKNOWN_ARGS_TEXT[bounds.unknownArgs]}`;
+  return carriedFrom
+    ? `Carried over from the rule ${carriedFrom}, which governs it today: ${lines.join("; ")}.`
+    : `Kept as they are: ${lines.join("; ")}.`;
+}
+
+/** The rule in force today has limits, so removing the last of them lets the rest through. */
+function hadLimits(tool: ToolProtection): boolean {
+  return (tool.bounds?.paths.length ?? 0) > 0;
+}
+
+/**
+ * The limits part of the request, once the editor is open.
+ *
+ * "Anything else the tool is sent" is always sent, as the editor shows it:
+ * left out, the server would have to guess, and a guess is how a rule that
+ * blocks everything it is sent comes back letting it through.
+ */
+export function limitsBody(
+  tool: ToolProtection,
+  draft: Draft,
+  onViolation: "deny" | "approve",
+  chosen: UnknownArgs | null
+): Record<string, unknown> {
+  const args = toArgs(draft, tool);
+  return {
+    args,
+    on_violation: onViolation,
+    unknown_args: unknownArgsFor(chosen, Object.keys(args).length > 0, onViolation, hadLimits(tool))
+  };
 }
 
 /** Radio choices drawn as cards: a label a person understands and one line under it. */
@@ -501,7 +542,7 @@ function PreviewPanel({
             <VerdictPill decision={preview.verdict.kind} />
           </div>
           <p className="text-[13.5px] text-muted">
-            {afterSentence(tool.name, preview)}
+            {afterSentence(tool, preview)}
           </p>
           <Warnings preview={preview} />
           <details>
@@ -517,15 +558,31 @@ function PreviewPanel({
   );
 }
 
-/** The verdict after the change, with the limits beside it: the verdict alone ignores them. */
-function afterSentence(name: string, p: ToolRulePreview): string {
+/**
+ * The verdict after the change, with the limits beside it: the verdict alone
+ * ignores them. So when a required input no limit mentions would be caught,
+ * every call is, and the sentence says that instead of "runs freely".
+ */
+export function afterSentence(tool: ToolProtection, p: ToolRulePreview): string {
+  const name = tool.name;
+  const caught = p.verdict.kind === "deny" ? [] : requiredCaught(tool, p.bounds);
+  if (p.bounds && caught.length > 0) {
+    const one = caught.length === 1;
+    return `After saving, every call to ${name} ${p.bounds.unknownArgs === "approve" ? "will ask you first" : "will be blocked"}, because ${andList(
+      caught
+    )} ${one ? "is" : "are"} required and your limits don't mention ${one ? "it" : "them"}.`;
+  }
   const verb = p.verdict.kind === "allow" ? "runs freely" : p.verdict.kind === "approve" ? "asks you first" : "is blocked";
   let s = `After saving, every call to ${name} ${verb}`;
   if (p.bounds && p.verdict.kind !== "deny") {
-    s += ` while its inputs stay within limits (${limitLines(p.bounds).join("; ")}). A call outside them ${
-      p.bounds.onViolation === "approve" ? "asks you first" : "is blocked"
-    }. ${UNKNOWN_ARGS_TEXT[p.bounds.unknownArgs]}`;
+    const lines = limitLines(p.bounds);
+    s += lines.length > 0 ? ` while its inputs stay within limits (${lines.join("; ")}). A call outside them ${outsideLimits(p.bounds.onViolation)}.` : ".";
+    s += ` ${UNKNOWN_ARGS_TEXT[p.bounds.unknownArgs]}`;
   } else s += ".";
+  // Blocked or held today, let through after: said, because the verdict can't show it.
+  if (p.verdict.kind !== "deny" && p.currentBounds && p.currentBounds.unknownArgs !== "allow" && (p.bounds?.unknownArgs ?? "allow") === "allow") {
+    s += " Anything else the tool is sent will now be let through.";
+  }
   return s;
 }
 

@@ -390,6 +390,36 @@ describe("what it refuses", () => {
   });
 
   /**
+   * Limits sent without saying what happens to the inputs they don't mention:
+   * the rest is treated the way a call outside the limits is, and with no
+   * limits at all it is still let through.
+   */
+  it("treats inputs the limits don't mention like a call outside them, unless told otherwise", async () => {
+    restore();
+    const asked = await setRule("file", {
+      tool: "frobnicate",
+      effect: "write",
+      decision: "allow",
+      args: { amount: { max: 5 } },
+      on_violation: "approve",
+      expectedDigest: digestOf(fileGw)
+    });
+    expect(asked.status).toBe(200);
+    const rule = () => loadPolicy(fileGw.policyPath!).rules.find((r) => r.id === "console-frobnicate")!;
+    expect(rule().unknown_args).toBe("approve");
+
+    restore();
+    await setRule("file", {
+      tool: "frobnicate",
+      effect: "write",
+      decision: "allow",
+      expectedDigest: digestOf(fileGw)
+    });
+    expect(rule().unknown_args).toBe("allow");
+    restore();
+  });
+
+  /**
    * A regex typed into a browser form would be compiled and run on every call
    * inside the synchronous decision. That is a denial-of-service surface, not
    * a setting.

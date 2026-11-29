@@ -370,7 +370,25 @@ function resolveDraft(policy: Policy, draft: ToolRuleDraft): { rule: Rule; carri
   const carry = governing !== undefined && draft.args === undefined;
   const args = draft.args ?? (carry ? governing.args : undefined);
   const onViolation = draft.on_violation ?? (carry ? governing.on_violation : undefined);
-  const unknownArgs = draft.unknown_args ?? (carry ? governing.unknown_args : undefined);
+  const bounded = args !== undefined && Object.keys(args).length > 0;
+  /*
+   * Our own rule, when there is one, decides the tool today: it sits above any
+   * pattern rule. So an edit that says nothing about the rest keeps what it
+   * says, rather than taking a pattern rule's value and quietly letting more
+   * through. Unless this edit leaves its limits behind, whether the draft sent
+   * `args: {}` or no `args` at all: "block the rest" with no limits would
+   * refuse every call that has any input, so the default below applies and
+   * the drop-limits confirmation asks about it. A rule of ours with no limits
+   * that lets everything through chose nothing, so it doesn't count either.
+   */
+  const own = ruleAtOurId(policy, draft.tool);
+  const ownLimited = Object.keys(own?.args ?? {}).length > 0;
+  const ownChose = own !== undefined && (ownLimited || own.unknown_args !== "allow");
+  const removesLast = ownLimited && !bounded;
+  const unknownArgs =
+    draft.unknown_args ??
+    (ownChose && !removesLast ? own.unknown_args : undefined) ??
+    (carry ? governing.unknown_args : undefined);
 
   const rule: Rule = {
     id: ruleIdFor(draft.tool),
@@ -378,7 +396,16 @@ function resolveDraft(policy: Policy, draft: ToolRuleDraft): { rule: Rule; carri
     effect: draft.effect,
     decision: draft.decision,
     on_violation: onViolation ?? "deny",
-    unknown_args: unknownArgs ?? "allow",
+    /*
+     * Unsaid, an input no limit mentions is treated like a call outside the
+     * limits — but only when there are limits. Someone who limits `amount`
+     * means "only calls like this", and letting `force: true` through
+     * unchecked would protect less than the rule reads. With no limits every
+     * input is unmentioned, so the same default would refuse every call that
+     * has one; there it stays `allow`. Not the schema's default, which stays
+     * `allow` so no existing policy changes behaviour on upgrade.
+     */
+    unknown_args: unknownArgs ?? (bounded ? (onViolation ?? "deny") : "allow"),
     ...(args && Object.keys(args).length > 0 ? { args } : {}),
     ...(draft.reason ? { reason: draft.reason } : {})
   };
@@ -389,6 +416,29 @@ function resolveDraft(policy: Policy, draft: ToolRuleDraft): { rule: Rule; carri
 function hasBounds(rule: Rule | undefined): boolean {
   if (!rule) return false;
   return Object.keys(rule.args ?? {}).length > 0 || rule.unknown_args !== "allow";
+}
+
+/**
+ * The required inputs a rule would catch on every call.
+ *
+ * With `unknown_args` at deny or approve, an input no bound mentions is
+ * caught — and a required one is sent by every call, so bounding `amount` on
+ * pay(to*, amount) blocks every call over `to`. The preview's verdict skips
+ * bounds and cannot show this, so whoever writes the rule is told by name.
+ * A bound anywhere under an input (`items[].qty`) reaches it, so that input
+ * is not caught on every call; only one no bound touches at all is listed.
+ */
+export function requiredInputsCaught(inputSchema: unknown, rule: Rule): string[] {
+  if (rule.unknown_args === "allow") return [];
+  const schema = typeof inputSchema === "object" && inputSchema !== null ? (inputSchema as Record<string, unknown>) : {};
+  const required = Array.isArray(schema["required"]) ? schema["required"].filter((r): r is string => typeof r === "string") : [];
+  const reached = new Set<string>();
+  for (const spec of Object.keys(rule.args ?? {})) {
+    const parsed = parseArgPath(spec);
+    const first = parsed.ok ? parsed.segments[0] : undefined;
+    if (first?.kind === "key") reached.add(first.name);
+  }
+  return required.filter((name) => !reached.has(name));
 }
 
 /** The rule a draft becomes, with anything it left unsaid carried from the policy. */
@@ -521,9 +571,17 @@ export function previewToolRule(args: {
         `own hint contradict its name for exactly this reason; a person may, but it is worth being sure.`
       : null;
 
-  const currentBounds = boundsOf(governing ?? existing ?? undefined);
+  // Ours, when it exists, is what limits the tool today: it sits above the pattern rule.
+  const today = existing ?? governing;
+  const currentBounds = boundsOf(today ?? undefined);
   const nextBounds = boundsOf(rule);
-  const dropsBounds = currentBounds && !nextBounds ? (governing?.id ?? existing?.id ?? null) : null;
+  const dropsBounds = currentBounds && !nextBounds ? (today?.id ?? null) : null;
+  /*
+   * The verdict ignores limits, so it can't see "anything else the tool is
+   * sent" going from blocked or held to let through. That lets more through
+   * all the same, and is said as loosening.
+   */
+  const restLoosens = today !== undefined && UNKNOWN_ARGS_RANK[rule.unknown_args] > UNKNOWN_ARGS_RANK[today.unknown_args];
 
   return {
     policy: candidate,
@@ -550,7 +608,7 @@ export function previewToolRule(args: {
       RANK[draft.decision] > RANK[governing.decision]
         ? { ruleId: governing.id, decision: governing.decision, reason: governing.reason }
         : null,
-    loosens: RANK[verdict.kind] > RANK[current.kind]
+    loosens: RANK[verdict.kind] > RANK[current.kind] || restLoosens
   };
 }
 

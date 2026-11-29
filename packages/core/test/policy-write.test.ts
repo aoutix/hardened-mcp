@@ -11,6 +11,7 @@ import {
   previewClearToolRule,
   previewToolRule,
   PolicyWriteError,
+  requiredInputsCaught,
   ruleIdFor,
   ruleToYaml,
   writeToolRule,
@@ -677,6 +678,175 @@ describe("the rest of the boundary", () => {
     // Everything the preview showed is in the file.
     const text = readFileSync(path, "utf8");
     for (const line of shown.split("\n")) expect(text).toContain(line.trim());
+  });
+});
+
+/**
+ * What a console-made rule does with an input its limits don't mention.
+ *
+ * The schema's default is `allow`, and stays so: changing it would change what
+ * every existing policy does on upgrade. But a person who sets limits from the
+ * console means "only calls like this", and a rule that bounds `amount` while
+ * letting `force: true` straight through protects less than it reads. So when
+ * a draft sets limits and says nothing about the rest, the rest is treated the
+ * way the person chose for a call outside the limits. Without limits it stays
+ * `allow`: `deny` there would refuse every call that has any input at all.
+ */
+describe("inputs the limits don't mention", () => {
+  const unbounding = COMMENTED.replace("    unknown_args: deny\n", "");
+
+  it("follows on_violation when the draft sets limits and says nothing else", () => {
+    const { path } = workspace();
+    const refused = previewToolRule({
+      policy: loadPolicy(path),
+      draft: draft({ effect: "write", args: { amount: { max: 10 } } })
+    });
+    expect(refused.rule.unknown_args).toBe("deny");
+    const held = previewToolRule({
+      policy: loadPolicy(path),
+      draft: draft({ effect: "write", args: { amount: { max: 10 } }, on_violation: "approve" })
+    });
+    expect(held.rule.unknown_args).toBe("approve");
+
+    write(path, draft({ effect: "write", args: { amount: { max: 10 } } }));
+    expect(verdictFor(path, "frobnicate", { amount: 5 }).kind).toBe("allow");
+    expect(verdictFor(path, "frobnicate", { amount: 5, force: true }).kind).toBe("deny");
+  });
+
+  it("follows on_violation over a governing rule when the draft chose its own limits", () => {
+    const { path } = workspace(unbounding);
+    const preview = previewToolRule({
+      policy: loadPolicy(path),
+      draft: draft({ tool: "create_note", effect: "write", args: { body: { maxLength: 80 } }, on_violation: "approve" })
+    });
+    expect(preview.rule.unknown_args).toBe("approve");
+  });
+
+  it("stays allow when the rule has no limits", () => {
+    const { path } = workspace();
+    const preview = previewToolRule({ policy: loadPolicy(path), draft: draft() });
+    expect(preview.rule.unknown_args).toBe("allow");
+    write(path, draft());
+    expect(verdictFor(path, "frobnicate", { anything: 1 }).kind).toBe("allow");
+  });
+
+  it("keeps an explicit choice", () => {
+    const { path } = workspace();
+    const preview = previewToolRule({
+      policy: loadPolicy(path),
+      draft: draft({ effect: "write", args: { amount: { max: 10 } }, unknown_args: "allow" })
+    });
+    expect(preview.rule.unknown_args).toBe("allow");
+  });
+
+  /*
+   * The trap in that default: bound `amount` on pay(to*, amount) and every
+   * real call sends `to`, which no limit mentions, so every call is caught.
+   * The preview's verdict skips bounds and cannot show it, so this names them.
+   */
+  it("names the required inputs it would catch on every call", () => {
+    const schema = {
+      type: "object",
+      properties: { to: { type: "string" }, amount: { type: "integer" }, items: { type: "array" }, note: { type: "string" } },
+      required: ["to", "amount", "items"]
+    };
+    const rule = (over: Record<string, unknown>) =>
+      previewToolRule({ policy: loadPolicy(workspace().path), draft: draft({ effect: "write", ...over }) }).rule;
+    expect(requiredInputsCaught(schema, rule({ args: { amount: { max: 10 } } }))).toEqual(["to", "items"]);
+    // A bound under an input reaches it: not every call is caught on its account.
+    expect(requiredInputsCaught(schema, rule({ args: { amount: { max: 10 }, "items[].qty": { max: 5 } } }))).toEqual(["to"]);
+    // Let through, nothing is caught.
+    expect(requiredInputsCaught(schema, rule({ args: { amount: { max: 10 } }, unknown_args: "allow" }))).toEqual([]);
+    expect(requiredInputsCaught(undefined, rule({ args: { amount: { max: 10 } } }))).toEqual([]);
+  });
+
+  /** An empty bound claims an input with no limit on it: how "allow any value" is written. */
+  it("lets an empty bound claim an input with no limit", () => {
+    const { path } = workspace();
+    write(path, draft({ effect: "write", args: { amount: { max: 10 }, to: {} } }));
+    expect(loadPolicy(path).rules.find((r) => r.id === ruleIdFor("frobnicate"))!.args).toEqual({ amount: { max: 10 }, to: {} });
+    expect(verdictFor(path, "frobnicate", { amount: 5, to: "ada" }).kind).toBe("allow");
+    expect(verdictFor(path, "frobnicate", { amount: 5 }).kind).toBe("allow");
+    expect(verdictFor(path, "frobnicate", { amount: 50, to: "ada" }).kind).toBe("deny");
+    expect(verdictFor(path, "frobnicate", { amount: 5, to: "ada", force: true }).kind).toBe("deny");
+  });
+
+  /*
+   * Our own rule for the tool, when one is already there, is what decides it
+   * today: it sits above any pattern rule. A draft that says nothing about the
+   * rest keeps what that rule says, so editing a rule never quietly lets more
+   * through. The one exception is an edit that removes its last limit: with
+   * no limits left, "let it through" is the only safe default.
+   */
+  const withOwn = (own: string) =>
+    COMMENTED.replace(
+      "  # Reads from any upstream.",
+      `  - id: ${ruleIdFor("frobnicate")}\n    match: frobnicate\n    effect: write\n    decision: allow\n${own}\n  # Reads from any upstream.`
+    ).replace('match: "get_*"', 'match: "{get_*,frob*}"');
+
+  it("keeps our own rule's value when the draft says nothing", () => {
+    const { path } = workspace(withOwn("    unknown_args: deny"));
+    const policy = loadPolicy(path);
+    expect(previewToolRule({ policy, draft: draft({ effect: "write" }) }).rule.unknown_args).toBe("deny");
+    expect(previewToolRule({ policy, draft: draft({ effect: "write", args: {} }) }).rule.unknown_args).toBe("deny");
+  });
+
+  it("keeps our own rule's value over on_violation when limits are edited", () => {
+    const { path } = workspace(withOwn("    unknown_args: deny\n    args:\n      amount: { max: 10 }"));
+    const preview = previewToolRule({
+      policy: loadPolicy(path),
+      draft: draft({ effect: "write", args: { amount: { max: 20 } }, on_violation: "approve" })
+    });
+    expect(preview.rule.unknown_args).toBe("deny");
+  });
+
+  it("lets the rest through once an edit removes the last limit, and asks for that to be acknowledged", () => {
+    const { path } = workspace(withOwn("    unknown_args: deny\n    args:\n      amount: { max: 10 }"));
+    const preview = previewToolRule({ policy: loadPolicy(path), draft: draft({ effect: "write", args: {} }) });
+    expect(preview.rule.unknown_args).toBe("allow");
+    // Named after the rule that limits it today: ours, not the pattern rule below it.
+    expect(preview.dropsBounds).toBe(ruleIdFor("frobnicate"));
+    expect(preview.currentBounds?.unknownArgs).toBe("deny");
+  });
+
+  /*
+   * The reviewer's case: our rule limits `amount` and blocks the rest, nothing
+   * below it, and an edit changes only the reason. The draft has no `args`,
+   * so the limit goes; keeping "block the rest" without it would refuse every
+   * call that has any input, with no prompt. Instead the drop is asked about.
+   */
+  it("asks before an edit that drops our rule's limits, however the draft leaves them out", () => {
+    const own = "    unknown_args: deny\n    args:\n      amount: { max: 10 }";
+    const solo = `version: 1\ndefaults:\n  mode: read-only\nrules:\n  - id: ${ruleIdFor("frobnicate")}\n    match: frobnicate\n    effect: write\n    decision: allow\n${own}\n`;
+    for (const d of [draft({ effect: "write", reason: "new words" }), draft({ effect: "write", args: {} })]) {
+      const preview = previewToolRule({ policy: loadPolicy(workspace(solo).path), draft: d });
+      expect(preview.rule.args).toBeUndefined();
+      expect(preview.rule.unknown_args).toBe("allow");
+      expect(preview.dropsBounds).toBe(ruleIdFor("frobnicate"));
+    }
+  });
+
+  it("counts letting the rest through as loosening, even when the verdict stays the same", () => {
+    const { path } = workspace(withOwn("    unknown_args: deny\n    args:\n      amount: { max: 10 }"));
+    const preview = previewToolRule({
+      policy: loadPolicy(path),
+      draft: draft({ effect: "write", args: { amount: { max: 10 } }, unknown_args: "allow" })
+    });
+    expect(preview.verdict.kind).toBe(preview.current.kind);
+    expect(preview.loosens).toBe(true);
+    const kept = previewToolRule({ policy: loadPolicy(path), draft: draft({ effect: "write", args: { amount: { max: 10 } } }) });
+    expect(kept.loosens).toBe(false);
+  });
+
+  it("carries the governing rule's value unchanged when the limits are carried", () => {
+    const { path } = workspace(unbounding);
+    const preview = previewToolRule({
+      policy: loadPolicy(path),
+      draft: draft({ tool: "create_note", effect: "write", decision: "approve" })
+    });
+    expect(preview.carriedFrom).toBe("small-notes");
+    expect(preview.rule.on_violation).toBe("approve");
+    expect(preview.rule.unknown_args).toBe("allow");
   });
 });
 

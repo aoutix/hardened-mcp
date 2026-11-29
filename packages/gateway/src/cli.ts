@@ -401,7 +401,11 @@ function withRuleOptions(command: ReturnType<typeof program.command>) {
     .option("--reason <text>", "recorded in the rule, the log, and told to the model on a refusal")
     .option("--bound <path.key=value>", "argument bound, repeatable", collect, [])
     .option("--on-violation <kind>", "what a call outside the bounds gets: deny | approve")
-    .option("--unknown-args <kind>", "an argument no bound claims: allow | deny | approve")
+    .option(
+      "--unknown-args <kind>",
+      "an argument no bound claims: allow | deny | approve. With --bound and no --unknown-args it follows " +
+        "--on-violation (deny by default), so a required argument no --bound mentions refuses every call"
+    )
     .option("--keep-bounds", "carry the bounds the governing rule sets", false)
     .option("--drop-bounds", "write a rule with no bounds, even where bounds exist today", false)
     .option("--override-deny <rule-id>", "name the rule whose decision this reverses")

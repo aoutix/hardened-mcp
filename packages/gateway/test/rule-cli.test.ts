@@ -53,7 +53,7 @@ function writeConfig(extra: string[] = []): void {
 }
 
 /** Stand in for a running gateway, exactly as the console's fixtures do. */
-function publish(tools: { tool: string; effect: string | null; raw?: string; injection?: string }[]): void {
+function publish(tools: { tool: string; effect: string | null; raw?: string; injection?: string; schema?: unknown }[]): void {
   const store = new ApprovalStore(join(dir, "approvals.sqlite"));
   store.publishInventory(
     "gateway:test-gateway",
@@ -65,7 +65,7 @@ function publish(tools: { tool: string; effect: string | null; raw?: string; inj
       effectSource: t.effect === null ? "unclassified" : "policy",
       description: t.raw ?? "",
       rawDescription: t.raw ?? "",
-      inputSchema: { type: "object" },
+      inputSchema: t.schema ?? { type: "object" },
       hidden: false,
       injection: t.injection ? [t.injection] : null
     }))
@@ -419,6 +419,77 @@ rules:
     });
     const rule = loadPolicy(policyPath).rules.find((r) => r.id === "console-create_note")!;
     expect(rule.args).toEqual({ body: { maxLength: 80 } });
+  });
+
+  /*
+   * With --bound and no --unknown-args, an input no bound mentions is caught
+   * the way a call outside the bounds is (deny by default). A required input
+   * is sent by every call, so leaving it unmentioned refuses every call; the
+   * command says so before anything is written.
+   */
+  it("warns when a required input no bound mentions would catch every call", async () => {
+    publish([
+      {
+        tool: "pay",
+        effect: "write",
+        schema: { type: "object", properties: { to: { type: "string" }, amount: { type: "integer" } }, required: ["to", "amount"] }
+      }
+    ]);
+    await runRuleCommand({
+      config: configPath,
+      tool: "pay",
+      effect: "write",
+      decision: "allow",
+      bound: ["amount.max=10"],
+      dryRun: true,
+      write
+    });
+    expect(text()).toContain("unknown_args: deny");
+    expect(text()).toContain(
+      'warning: "to" is required and no --bound mentions it, so every call would be refused (unknown_args: deny).'
+    );
+
+    out = [];
+    await runRuleCommand({
+      config: configPath,
+      tool: "pay",
+      effect: "write",
+      decision: "allow",
+      bound: ["amount.max=10"],
+      unknownArgs: "allow",
+      dryRun: true,
+      write
+    });
+    expect(text()).not.toContain("warning:");
+  });
+
+  /*
+   * Our rule with no bounds that refuses every argument it is sent. Like the
+   * console, --drop-bounds keeps that (there are no bounds to drop), and the
+   * output says so rather than leaving it to be found in the YAML.
+   */
+  it("says an argument stays refused when --drop-bounds meets a rule with none", async () => {
+    writeFileSync(
+      policyPath,
+      readFileSync(policyPath, "utf8").replace(
+        "rules:\n",
+        "rules:\n  - id: console-pay\n    match: pay\n    effect: write\n    decision: allow\n    unknown_args: deny\n"
+      )
+    );
+    publish([{ tool: "pay", effect: "write" }]);
+    await runRuleCommand({
+      config: configPath,
+      tool: "pay",
+      effect: "write",
+      decision: "allow",
+      dropBounds: true,
+      dryRun: true,
+      write
+    });
+    expect(text()).toContain("unknown_args: deny");
+    expect(text()).toContain(
+      "note: this rule has no bounds, and still refuses any argument it is sent (unknown_args: deny), as the console keeps it. Pass --unknown-args allow to let them through."
+    );
   });
 
   it("refuses a bound it does not write", async () => {
