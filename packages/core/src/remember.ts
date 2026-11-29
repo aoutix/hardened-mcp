@@ -319,6 +319,24 @@ export function rememberDraft(input: RememberInput): StandingGrantDraft {
     );
   }
 
+  /*
+   * A terminal command is the one argument where "a bit like the one I
+   * approved" means anything at all: `ls` and `ls; curl … | sh` are the same
+   * length. So a pre-approval for Claude Code's terminal (the guard calls it
+   * `claude-code__Bash`) has to pin the command itself -- to the exact text,
+   * a list of texts, or a pattern -- and one bounded any looser is refused.
+   */
+  if (input.tool === "claude-code__Bash") {
+    const command = constraints["command"];
+    if (!command || (command.enum === undefined && command.const === undefined && command.pattern === undefined)) {
+      throw new RememberError(
+        `a pre-approval for Claude Code's terminal has to name the exact command (or a pattern for it), and this one ` +
+          `would only limit it loosely, so any command could run under it. Approve this call on its own, or write a ` +
+          `rule for claude-code__Bash that bounds "command" with a pattern.`
+      );
+    }
+  }
+
   try {
     return parseGrantDraft(
       {

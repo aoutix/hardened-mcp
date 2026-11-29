@@ -292,6 +292,13 @@ export function appLabel(scope: string): string {
   if (scope.startsWith("cursor")) return "Cursor";
   if (scope.startsWith("vscode")) return "VS Code";
   if (scope.startsWith("windsurf")) return "Windsurf";
+  if (scope === "copilot-cli") return "GitHub Copilot CLI";
+  if (scope.startsWith("antigravity")) return "Antigravity CLI";
+  if (scope.startsWith("devin")) return "Devin Desktop";
+  if (scope.startsWith("junie")) return "Junie";
+  if (scope.startsWith("roo")) return "Roo Code";
+  if (scope === "codex") return "Codex and the ChatGPT desktop app";
+  if (scope.startsWith("codex")) return "Codex";
   return "your AI app";
 }
 
@@ -356,8 +363,124 @@ export function labelWithFolder(c: { label: string; path: string; projectScoped:
   // Claude Code's "only you" entry sits in the home folder's .claude.json, so the folder is the project's own.
   const parts = (c.scope === "local" ? (projectDir ? `${projectDir}/x` : "") : c.path).split(/[\\/]/).filter(Boolean);
   parts.pop(); // the settings file
-  if (parts.length > 0 && parts[parts.length - 1]!.startsWith(".")) parts.pop(); // .cursor, .vscode
+  // Junie's is two folders down, in .junie/mcp.
+  if (parts.length > 1 && parts[parts.length - 1] === "mcp" && parts[parts.length - 2] === ".junie") parts.pop();
+  if (parts.length > 0 && parts[parts.length - 1]!.startsWith(".")) parts.pop(); // .cursor, .vscode, .junie
   const folder = parts[parts.length - 1];
   return folder ? `${c.label} (${folder})` : c.label;
 }
 
+
+/* ------------------------------------------------- bringing servers in */
+
+/** The part of an app's server the words below need. */
+export interface AppServerWords {
+  name: string;
+  source: "config" | "extension";
+  importable: boolean;
+  inToolbox?: string;
+  extensionId?: string;
+  enabled?: boolean;
+}
+
+/** One key per server, unique across the app's settings and its extensions. */
+export const serverKey = (s: AppServerWords): string => (s.source === "extension" ? `extension:${s.extensionId ?? s.name}` : `config:${s.name}`);
+
+/** Ticked to begin with: what can come in and isn't in the toolbox already. */
+export function importTicked(servers: readonly AppServerWords[]): string[] {
+  return servers.filter((s) => s.importable && !s.inToolbox).map(serverKey);
+}
+
+/** The servers an app still runs by itself: every entry in its settings, and each extension that is switched on. */
+export function runningDirectly<T extends AppServerWords>(servers: readonly T[]): T[] {
+  return servers.filter((s) => s.source === "config" || s.enabled !== false);
+}
+
+/** The button: "Bring 2 servers into your toolbox". */
+export function bringLabel(n: number): string {
+  if (n === 0) return "Choose a server to bring in";
+  return n === 1 ? "Bring 1 server into your toolbox" : `Bring ${n} servers into your toolbox`;
+}
+
+/** claude.ai's own connectors: shown as a fixed note, because nothing on this computer lists them. */
+export const CLOUD_CONNECTORS_NOTE =
+  "Connectors added on claude.ai live in your Claude account, not on this computer, so they can't be listed here.";
+
+/** Said before bringing servers in: an app that is open can write its old list back. */
+export function quitFirst(app: string): string {
+  return `Quit ${app} completely before you bring servers in, so it doesn't write its old list back over the change. Open it again afterwards.`;
+}
+
+/** Where a Claude Desktop extension is switched off, since the console never changes it. */
+export function switchOffSteps(name: string): string {
+  return `In Claude Desktop, open Settings, then Extensions, and switch off ${name}. Until then Claude runs its own copy too.`;
+}
+
+/**
+ * How an app is connected, as the console reports it: from here and still
+ * running the toolbox; the older way (adopt); from here, but with the
+ * toolbox's entry gone from the app's settings; or to a toolbox no longer in
+ * this console's list. Only the first can have servers brought in.
+ */
+export type ConnectionKind = "console" | "adopt" | "entry-missing" | "toolbox-missing";
+
+/** An app's connection kind; an older console sends none, and then only a connection without a toolbox here is the older way. */
+export function connectionOf(c: { connection?: ConnectionKind | null; attachedTo?: unknown }): ConnectionKind {
+  return c.connection ?? (c.attachedTo ? "console" : "adopt");
+}
+
+/**
+ * A connected app's card: whether it still runs servers of its own, rather
+ * than claiming they all go through the toolbox -- and, when "Bring in
+ * servers" can't take them, what to do instead, in the words the console
+ * uses when asked to bring them in.
+ */
+export function connectedLine(servers: readonly AppServerWords[] | undefined, kind: ConnectionKind = "console"): string {
+  if (servers === undefined) return "It is connected to a toolbox.";
+  const n = runningDirectly(servers).length;
+  if (n === 0) return "It reaches its servers through your toolbox.";
+  const lead = `It reaches your toolbox, but ${n === 1 ? "1 server of its own still runs" : `${n} servers of its own still run`} directly, without the toolbox's protection.`;
+  const them = n === 1 ? "it" : "them";
+  switch (kind) {
+    case "console":
+      return `${lead} You can bring ${them} in.`;
+    case "adopt":
+      return `${lead} It was connected the older way: to bring ${them} in here, undo this connection and connect the app again from this page.`;
+    case "entry-missing":
+      return `${lead} Its toolbox entry is missing from the app's settings: undo this connection, then connect the app again from this page.`;
+    case "toolbox-missing":
+      return `${lead} The toolbox it was connected to is no longer in this console; add it back under Connections.`;
+  }
+}
+
+/**
+ * A connected app's card when the console sent no server list (an older
+ * console): `serverCount` counts the toolbox's own entry too, so the rest are
+ * the app's own, still reached directly.
+ */
+export function connectedFallbackLine(serverCount: number): string {
+  const n = serverCount - 1;
+  if (n <= 0) return "Connected to a toolbox.";
+  return `Connected to a toolbox. ${n === 1 ? "1 other server in its settings still runs" : `${n} other servers in its settings still run`} directly.`;
+}
+
+/** The result of bringing servers in: in the toolbox now, and the app reaches them through it once restarted. */
+export function importedTitle(app: string, n: number): string {
+  if (n === 0) return "Nothing was brought in";
+  return `Added to your toolbox. Restart ${app} so it reaches ${n === 1 ? "this server" : "these servers"} through the toolbox.`;
+}
+
+/** Claude Desktop extensions still switched on: Claude runs its own copy until they are switched off there. */
+export function stillOnNote(names: readonly string[]): string {
+  const one = names.length === 1;
+  return `${names.join(" and ")} ${one ? "is" : "are"} still switched on in Claude, so Claude keeps running ${one ? "it" : "them"} directly until you switch ${one ? "it" : "them"} off.`;
+}
+
+/** An app not connected yet that has servers: what connecting does, and what comes next. */
+export function attachLine(n: number): string {
+  if (n === 0) return "Adds your toolbox to it.";
+  return (
+    `Adds your toolbox beside the ${n} ${n === 1 ? "server" : "servers"} it already has. ` +
+    `${n === 1 ? "That one keeps" : "Those keep"} working as before, without the toolbox's protection, until you bring ${n === 1 ? "it" : "them"} in next.`
+  );
+}

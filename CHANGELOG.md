@@ -7,7 +7,88 @@ Versions follow [semver](https://semver.org/), with the pre-1.0 caveat that a
 `0.x` minor bump may change behaviour where a security finding requires it —
 each one is listed under **Changed** with what to do about it.
 
-## [Unreleased]
+## [0.2.0] - unreleased
+
+The theme of this release: your AI app's tool calls should go through the
+toolbox, and the console should tell you plainly when they don't.
+
+### Added
+
+**Bring an app's own servers into the toolbox**
+
+- Connecting an app now lists every MCP server that app runs on its own:
+  the servers in its settings file and, for Claude Desktop, its installed
+  extensions. Tick the ones to bring in. Each is test-started first, and only
+  the ones that start are moved: their keys go to your locked keys, the
+  toolbox gains the server, and only then is it taken out of the app's
+  settings. **Undo** puts the app's settings back exactly.
+- A server is left where it is, with the reason, when moving it would lose a
+  protection or a key: it limits which tools the app may use, it is switched
+  off, it carries a key inside its command or address, or the app fills in a
+  value from its own environment.
+- Claude Desktop extensions are never changed by hardened-mcp. The console
+  tells you to switch one off in Claude and shows "Still on" until you do.
+- Connectors you added on claude.ai run in your Claude account, not on your
+  computer, and the console now says so instead of implying they are covered.
+
+**More AI apps**
+
+- "Connect an app" and `hmcp-gateway adopt` now support GitHub Copilot CLI,
+  Antigravity CLI (formerly Gemini CLI), Devin Desktop (formerly Windsurf),
+  JetBrains Junie, Roo Code, and **Codex and the ChatGPT desktop app**
+  (`~/.codex/config.toml`). Codex's settings are edited in place, keeping your
+  comments and formatting, and a file in a form that can't be edited safely is
+  refused with nothing changed.
+
+**Make hmcp the only way Claude changes GitHub**
+
+- A card on Connections lists every route to GitHub that skips the toolbox
+  (Claude Code's terminal, a `gh` login, saved git or SSH credentials, tokens
+  in the environment, other apps' GitHub servers, Claude's own GitHub access)
+  as open, made harder, or can't check. It never calls a route closed that it
+  can't see.
+- One click blocks `gh`, `git push` and GitHub's API in Claude Code, with
+  Undo. The two routes only you can remove (Claude's GitHub app on
+  github.com, and the claude.ai connector) get links to the exact pages.
+- "Let Claude change GitHub through hmcp" switches a read-only GitHub server to
+  one that can make changes, adds GitHub's rules below your own, and refuses
+  if any tool would end up less strictly guarded than before. "Check it works"
+  grades every tool the server lists and says what each change will meet.
+
+**Guard every Claude Code tool**
+
+- `hmcp-gateway guard install` (or the card on Connections) puts the toolbox in
+  front of every tool Claude Code uses: connectors, plugins, the terminal and
+  file edits. Each call is allowed, refused, or held in Waiting for you, and
+  every one is written to the activity log. If the guard itself fails, the
+  call is refused rather than let through.
+- Edits to Claude Code's settings and to hardened-mcp's own files are always
+  held for you, so the AI can't switch its own guard off.
+- The same check is available to agents built with the Claude Agent SDK:
+  `hmcpGuardHooks()`.
+
+### Changed
+
+- The Activity page refreshes its newest entries every few seconds; you no
+  longer have to press Refresh to see a call that just went through.
+- Wording that said an app's servers "already go through your toolbox" is
+  gone: it was false for any app that also runs servers of its own.
+- `adopt` writes `"type": "stdio"` in VS Code's settings, as connecting from the
+  console already did.
+
+### Known limits
+
+- Calls made through an AI app's own cloud connectors (Claude, ChatGPT and
+  Gemini all have them) run on that company's servers and can't pass through
+  a toolbox on your computer. Remove the app's own access at the service to
+  make the toolbox the only way in.
+- The new apps' settings locations come from each vendor's documentation and
+  have not all been tried against a real install yet.
+- The GitHub pack's tool names predate GitHub's current server; until it is
+  refreshed from a recorded run, tools it doesn't name fall to your toolbox's
+  stance.
+
+## [0.1.0] - 2026-11-28
 
 ### License
 
@@ -17,8 +98,7 @@ with an added permission for personal use: free to use, including at work, and y
 for your own use, but you may not sell it, publish it, share copies of it, or offer it to others
 as a service. See `LICENSE`.
 
-The first release. Everything below is what `0.1.0` will contain; the headings
-are kept so the next release can be a diff against it rather than a rewrite.
+The first release.
 
 ### The shape of it
 

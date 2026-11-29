@@ -17,6 +17,7 @@ export default defineConfig({
     include: ["packages/*/test/**/*.test.ts"],
     environment: "node",
     testTimeout: 20000,
-    env: { HOME: home, USERPROFILE: home }
+    // CODEX_HOME would point Codex's settings somewhere real: empty counts as unset.
+    env: { HOME: home, USERPROFILE: home, CODEX_HOME: "" }
   }
 });

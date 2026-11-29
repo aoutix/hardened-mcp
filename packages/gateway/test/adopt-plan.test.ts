@@ -294,3 +294,107 @@ describe("expandInterpolation", () => {
     expect(expandInterpolation("${T:-fallback}", { T: "" })).toBe("fallback");
   });
 });
+
+/**
+ * An app's own limits on one server. Behind the gateway the app sees one
+ * entry, the gateway's, so a limit written on the original entry would no
+ * longer apply: every tool would be exposed, under a starting policy that
+ * only watches. Such a server is left where it is, with the reason.
+ */
+describe("a server the app itself limits", () => {
+  const stdio = { command: "node", args: ["a.js"] };
+
+  it("skips a Copilot CLI server limited to some tools, naming them but no values", () => {
+    const result = plan({
+      limited: { type: "local", ...stdio, env: { TOKEN: "s3cret-value" }, tools: ["get_issue", "list_issues"] },
+      everything: { type: "local", command: "node", args: ["b.js"], tools: ["*"] }
+    });
+    expect(result.upstreams.map((u) => u.originalName)).toEqual(["everything"]);
+    const skip = skipFor(result, "limited");
+    expect(skip.reason).toMatch(/limits which tools the app may use \(only get_issue, list_issues\)/);
+    expect(skip.reason).toMatch(/would expose all of them/);
+    expect(skip.remedy).toMatch(/console/);
+    expect(JSON.stringify(skip)).not.toContain("s3cret-value");
+  });
+
+  it("skips a server allowed no tools at all", () => {
+    expect(skipFor(plan({ none: { ...stdio, tools: [] } }), "none").reason).toMatch(/limits which tools/);
+  });
+
+  it("adopts a remote Copilot CLI server allowed every tool, as before", () => {
+    const result = plan({ remote: { type: "http", url: "https://example.com/mcp", tools: ["*"] } });
+    expect(result.skipped).toEqual([]);
+    expect(result.upstreams.map((u) => u.originalName)).toEqual(["remote"]);
+  });
+
+  it("skips a remote server with a tool limit too", () => {
+    const result = plan({ remote: { type: "http", url: "https://example.com/mcp", tools: ["search"] } });
+    expect(skipFor(result, "remote").reason).toMatch(/only search/);
+  });
+
+  it("skips a server switched off in the app, so it does not come back on behind the gateway", () => {
+    const result = plan({ off: { ...stdio, disabled: true }, on: { command: "node", args: ["b.js"], disabled: false } });
+    expect(skipFor(result, "off").reason).toMatch(/switched off in the app \(disabled\)/);
+    expect(result.upstreams.map((u) => u.originalName)).toEqual(["on"]);
+  });
+
+  for (const field of ["disabledTools", "excludeTools", "includeTools"]) {
+    it(`skips a server with ${field}, naming the field`, () => {
+      const result = plan({ limited: { ...stdio, [field]: ["delete_file"] }, empty: { command: "node", args: ["b.js"], [field]: [] } });
+      expect(skipFor(result, "limited").reason).toContain(`(${field}: delete_file)`);
+      // An empty list limits nothing.
+      expect(result.upstreams.map((u) => u.originalName)).toEqual(["empty"]);
+    });
+  }
+
+  it("skips Codex servers switched off, limited to some tools, with per-tool settings or their own approval mode", () => {
+    const result = plan({
+      off: { ...stdio, enabled: false },
+      picked: { ...stdio, enabled_tools: ["search"] },
+      none: { ...stdio, enabled_tools: [] },
+      fewer: { ...stdio, disabled_tools: ["delete"] },
+      perTool: { ...stdio, tools: { search: { approval_mode: "approve" } } },
+      approval: { ...stdio, default_tools_approval_mode: "approve" },
+      on: { command: "node", args: ["b.js"], enabled: true, disabled_tools: [] }
+    });
+    expect(skipFor(result, "off").reason).toMatch(/switched off in the app \(enabled\)/);
+    expect(skipFor(result, "picked").reason).toContain("(enabled_tools: search)");
+    expect(skipFor(result, "none").reason).toContain("(enabled_tools: none of them)");
+    expect(skipFor(result, "fewer").reason).toContain("(disabled_tools: delete)");
+    expect(skipFor(result, "perTool").reason).toMatch(/settings for single tools in the app \(tools\)/);
+    expect(skipFor(result, "approval").reason).toMatch(/\(default_tools_approval_mode\)/);
+    expect(result.upstreams.map((u) => u.originalName)).toEqual(["on"]);
+  });
+
+  it("skips a Codex web server that signs in in a way the toolbox can't carry, naming the field and no value", () => {
+    for (const field of ["bearer_token_env_var", "env_http_headers", "auth"]) {
+      const value = field === "env_http_headers" ? { Authorization: "MY_TOKEN_VAR" } : "MY_TOKEN_VAR";
+      const result = plan({ remote: { url: "https://example.com/mcp", [field]: value } });
+      const skip = skipFor(result, "remote");
+      expect(skip.reason).toContain(`(${field})`);
+      expect(JSON.stringify(skip)).not.toContain("MY_TOKEN_VAR");
+    }
+  });
+
+  it("skips a Codex server that is passed keys from Codex's own environment (env_vars), naming no variable", () => {
+    const result = plan({ passed: { ...stdio, env_vars: ["GITHUB_TOKEN"] }, empty: { command: "node", args: ["b.js"], env_vars: [] } });
+    const skip = skipFor(result, "passed");
+    expect(skip.reason).toBe(
+      "it passes the server keys from Codex's own environment (env_vars), which the toolbox can't see, so it was left where it is"
+    );
+    expect(JSON.stringify(skip)).not.toContain("GITHUB_TOKEN");
+    expect(result.upstreams.map((u) => u.originalName)).toEqual(["empty"]);
+  });
+
+  it("carries a full-path working folder, and leaves a server with a relative one", () => {
+    const result = plan({ full: { ...stdio, cwd: "/srv/tools" }, relative: { command: "node", args: ["b.js"], cwd: "tools" } });
+    expect(result.upstreams.find((u) => u.originalName === "full")!.upstream).toMatchObject({ cwd: "/srv/tools" });
+    expect(skipFor(result, "relative").reason).toMatch(/\(cwd\)/);
+  });
+
+  it("skips a server the app trusts to run without asking", () => {
+    const result = plan({ trusted: { ...stdio, trust: true }, asked: { command: "node", args: ["b.js"], trust: false } });
+    expect(skipFor(result, "trusted").reason).toMatch(/\(trust\)/);
+    expect(result.upstreams.map((u) => u.originalName)).toEqual(["asked"]);
+  });
+});

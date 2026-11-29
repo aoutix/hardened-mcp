@@ -214,6 +214,8 @@ export function failuresByServer(records: readonly AuditRecord[]): { server: str
   const by = new Map<string, { count: number; error: string | null }>();
   for (const r of records) {
     if (r.outcome !== "error" || isSettingRecord(r) || !r.tool) continue;
+    // A Claude Code command that failed (a test run, a missing file) is Claude Code's, not a failing server.
+    if (r.rule_id === "guard.outcome") continue;
     const cut = r.tool.indexOf("__");
     const server = cut > 0 ? r.tool.slice(0, cut) : r.tool;
     const row = by.get(server) ?? { count: 0, error: null };

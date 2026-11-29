@@ -4,6 +4,8 @@ import { INSTALL, OS_LABEL, RUNTIME_ORDER, osOf, type Os } from "../../copy-onbo
 import { Banner, Button, Help, Icon, LinkButton, Pill, Segmented, Skeleton, cx, useResource, type IconName } from "../../kit";
 import { AddServerFlow } from "../add/AddServerFlow";
 import { AttachApp } from "../connections/AttachApp";
+import { ImportServers } from "../connections/ImportServers";
+import type { ConnectScope } from "../../api/connect";
 import { ChoiceCards, CopyButton } from "../connections/shared";
 import { api } from "../../api";
 import { DiagramMcp, Rich } from "./Diagram";
@@ -346,7 +348,7 @@ export function ServerStep({
 
 /* --------------------------------------------------------------- 4 app */
 
-export type Attached = AttachResponse & { appLabel: string };
+export type Attached = AttachResponse & { appLabel: string; scope?: ConnectScope };
 
 export function AppStep({
   gatewayId,
@@ -390,9 +392,13 @@ export function AppStep({
           Your toolbox is made when you add your first server. Then you can connect it to your app here.
         </Banner>
       ) : attached ? (
-        <Banner tone="ok" role="status" title={attached.alreadyConnected ? `${attached.appLabel} was already connected` : `Connected to ${attached.appLabel}`}>
-          {attached.restartHint || `Quit ${attached.appLabel} completely and open it again.`}
-        </Banner>
+        <div className="flex flex-col gap-5">
+          <Banner tone="ok" role="status" title={attached.alreadyConnected ? `${attached.appLabel} was already connected` : `Connected to ${attached.appLabel}`}>
+            {attached.restartHint || `Quit ${attached.appLabel} completely and open it again.`}
+          </Banner>
+          {/* The servers the app already had: brought into the toolbox from here, so they are checked too. */}
+          {attached.scope && <ImportServers scope={attached.scope} />}
+        </div>
       ) : (
         <AttachApp gatewayId={gatewayId} compact onDone={onAttached} />
       )}

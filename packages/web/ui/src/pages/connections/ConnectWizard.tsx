@@ -39,8 +39,9 @@ import { go, pageHref, withQuery } from "../../router";
 import { usePage } from "../../shell/PageContext";
 import { ChoiceCards, More, PairsEditor, Path, SubHead } from "./shared";
 import { AttachApp } from "./AttachApp";
+import { ImportServersButton } from "./ImportServers";
 import { UndoConnection } from "./UndoConnection";
-import { appName, canAttach, decidedByLabel, errorText, isClaudeCode, labelWithFolder, plain, plainSkip, sentence } from "./words";
+import { appName, canAttach, connectedFallbackLine, connectedLine, connectionOf, decidedByLabel, errorText, isClaudeCode, labelWithFolder, plain, plainSkip, sentence } from "./words";
 
 const STEPS = ["Choose an app", "Choose how it starts", "Check what will happen", "Connect"];
 
@@ -321,7 +322,15 @@ function ChooseApp({
       ) : (
         <div role="radiogroup" aria-label="App to connect" className="grid gap-3 sm:grid-cols-2">
           {[...list].sort((x, y) => rank(x) - rank(y)).map((c) => (
-            <AppCard key={c.scope} client={c} selected={scope === c.scope} onSelect={() => onScope(c.scope)} onUndo={() => onUndo(c)} onAttach={() => onAttach(c)} />
+            <AppCard
+              key={c.scope}
+              client={c}
+              projectDir={clients.data?.projectDir}
+              selected={scope === c.scope}
+              onSelect={() => onScope(c.scope)}
+              onUndo={() => onUndo(c)}
+              onAttach={() => onAttach(c)}
+            />
           ))}
         </div>
       )}
@@ -339,18 +348,25 @@ export { labelWithFolder };
 
 function AppCard({
   client: c,
+  projectDir,
   selected,
   onSelect,
   onUndo,
   onAttach
 }: {
   client: ConnectClient;
+  projectDir?: string | undefined;
   selected: boolean;
   onSelect: () => void;
   onUndo: () => void;
   onAttach: () => void;
 }) {
-  const usable = c.exists && !c.error && (c.serverCount > 0 || c.alreadyAdopted);
+  /*
+   * A toolbox connected from the console is not one this wizard rewrites
+   * (adopt refuses it): its app's servers come in with "Bring in servers"
+   * on the card instead.
+   */
+  const usable = c.exists && !c.error && (c.serverCount > 0 || c.alreadyAdopted) && !c.attachedTo;
   const attach = attachOnly(c);
   const id = useId();
   const label = labelWithFolder(c);
@@ -406,9 +422,9 @@ function AppCard({
               : !c.exists
               ? "This app's settings file isn't on this computer."
               : c.alreadyAdopted
-                ? c.serverCount > 1
-                  ? `Goes through your toolbox. ${fmt.plural(c.serverCount - 1, "new server")} could be added.`
-                  : "Its servers already go through your toolbox."
+                ? c.servers
+                  ? connectedLine(c.servers, connectionOf(c))
+                  : connectedFallbackLine(c.serverCount)
                 : c.serverCount === 0
                   ? "The app has no servers set up, so there is nothing to protect yet."
                   : `${fmt.plural(c.serverCount, "server")} set up, reached directly with nothing checking them.`}
@@ -424,6 +440,11 @@ function AppCard({
           <Button size="sm" variant="primary" icon="plug" onClick={onAttach}>
             Connect it to your toolbox
           </Button>
+        </div>
+      )}
+      {c.attachedTo && (
+        <div className="pl-7">
+          <ImportServersButton client={c} {...(projectDir ? { projectDir } : {})} />
         </div>
       )}
       {c.canRevert && (

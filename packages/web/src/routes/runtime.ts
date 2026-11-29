@@ -448,7 +448,7 @@ function commitWithEgress(
 }
 
 /** Takes the ready-made rules written for a removed server out of policy.yaml, and says what happened. */
-function removeServerRules(server: LoadedServer, name: string): { removed: string[]; note: string | null } {
+export function removeServerRules(server: LoadedServer, name: string): { removed: string[]; note: string | null } {
   const path = server.policyFile;
   if (path === null || !server.gateway.config.policy_writes) return { removed: [], note: null };
   try {

@@ -48,7 +48,8 @@ import {
   type Rule,
   type ToolSurfaceEntry,
   type RegistryEntry,
-  type StandingGrantRow
+  type StandingGrantRow,
+  type ScopedApprovals
 } from "hmcp-core";
 import { badRequest, conflict, notFound, route, unprocessable, type Route } from "./http.js";
 import { buildProtection, effectiveReach, recentActivity, toolProtection } from "./model/protection.js";
@@ -71,11 +72,15 @@ import { processes } from "./model/process.js";
 import { runtimeRoutes } from "./routes/runtime.js";
 import { policyRoutes } from "./routes/policy.js";
 import { connectRoutes } from "./routes/connect.js";
+import { connectImportRoutes } from "./routes/connect-import.js";
 import { doctorPathDirs } from "./model/doctor.js";
 import { serversAddRoutes } from "./routes/servers-add.js";
 import { catalogRoutes } from "./routes/catalog.js";
 import { oauthRoutes } from "./routes/oauth.js";
 import { systemRoutes } from "./routes/system.js";
+import { githubRoutes } from "./routes/github.js";
+import { guardRoutes } from "./routes/guard.js";
+import { GUARD_COMPONENT } from "hmcp-gateway";
 
 export interface ApiOptions {
   readonly registryPath: string;
@@ -85,6 +90,17 @@ export interface ApiOptions {
    * redirect URI (http://127.0.0.1:<port>/oauth/callback).
    */
   readonly consolePort?: number;
+  /**
+   * The home folder whose Claude Code settings the guard routes edit. Unset,
+   * the real one; a test always sets it.
+   */
+  readonly home?: string;
+  /**
+   * The gateway `cli.js` the guard's hook runs, for a test running from a
+   * folder the installer refuses (a `.claude/worktrees` checkout). Unset: the
+   * installer's own choice.
+   */
+  readonly guardCliPath?: string;
 }
 
 /* ------------------------------------------------------------------ helpers */
@@ -362,6 +378,30 @@ function classifyFromApproval(
   return { ruleId: result.rule!.id };
 }
 
+/**
+ * Whose waiting requests a toolbox's queue shows: its own, and those the
+ * Claude Code guard parked in the same approvals database for the same tenant.
+ *
+ * The guard keeps its own scope (`guard:claude-code`), so its approvals can
+ * never release a call to one of the toolbox's tools or the other way round:
+ * the binding is checked within a scope. But a person has one place to look,
+ * and a Claude Code edit waiting for them must be in it. A store several
+ * toolboxes share shows the guard's requests in each, which is the same
+ * request, decided once, wherever it is decided.
+ */
+function approvalScopes(server: LoadedServer, tenant: string): ScopedApprovals[] {
+  const own = scopedFor(server, tenant);
+  if (server.component === GUARD_COMPONENT) return [own];
+  return [own, storeFor(server).scoped({ component: GUARD_COMPONENT, tenant })];
+}
+
+/** The scope that holds this request: the toolbox's own when it is there or nowhere, else the guard's. */
+function approvalScopeOf(server: LoadedServer, tenant: string, id: string): ScopedApprovals {
+  const [own, ...rest] = approvalScopes(server, tenant);
+  if (own!.get(id)) return own!;
+  return rest.find((s) => s.get(id) !== undefined) ?? own!;
+}
+
 /** Arguments reach the console already redacted; this only decodes them. */
 function parseArgs(row: ApprovalRow): { args: unknown; argsError: string | null } {
   try {
@@ -406,6 +446,8 @@ function approvalDto(row: ApprovalRow) {
      * that is refused.
      */
     rememberAllowed:
+      // Not for a Claude Code call: see the decide route.
+      row.component !== GUARD_COMPONENT &&
       row.effect !== null &&
       row.effect !== "destructive" &&
       row.held_args !== null &&
@@ -473,10 +515,13 @@ export function buildRoutes(options: ApiOptions): Route[] {
     ...policyRoutes(options),
     // Absolute folders of node, uv, docker... so an app with a minimal PATH finds them.
     ...connectRoutes(options, { pathDirs: doctorPathDirs }),
+    ...connectImportRoutes(options),
     ...serversAddRoutes(options),
     ...catalogRoutes(options),
     ...oauthRoutes(options),
     ...systemRoutes(options),
+    ...githubRoutes(options),
+    ...guardRoutes(options),
     route("GET", "/api/v1/health", () => ({ ok: true, pipelineSteps: ENFORCEMENT_PIPELINE.length })),
 
     /**
@@ -514,7 +559,8 @@ export function buildRoutes(options: ApiOptions): Route[] {
         { value: "completed", label: "completed" },
         { value: "denied", label: "denied" },
         { value: "pending-approval", label: "held for approval" },
-        { value: "error", label: "error" }
+        { value: "error", label: "error" },
+        { value: "relayed", label: "let through to Claude Code" }
       ]
     })),
 
@@ -1055,15 +1101,21 @@ export function buildRoutes(options: ApiOptions): Route[] {
 
     route("GET", "/api/v1/servers/:id/approvals/pending", (ctx) => {
       const { server, tenant } = scopedRequest(options, ctx.params["id"]!, ctx.query);
-      return scopedFor(server, tenant)
-        .listPending(intParam(ctx.query, "limit") ?? 50)
+      const limit = intParam(ctx.query, "limit") ?? 50;
+      return approvalScopes(server, tenant)
+        .flatMap((s) => s.listPending(limit))
+        .sort((a, b) => a.created_at - b.created_at)
+        .slice(0, limit)
         .map(approvalDto);
     }),
 
     route("GET", "/api/v1/servers/:id/approvals", (ctx) => {
       const { server, tenant } = scopedRequest(options, ctx.params["id"]!, ctx.query);
-      return scopedFor(server, tenant)
-        .list(intParam(ctx.query, "limit") ?? 50)
+      const limit = intParam(ctx.query, "limit") ?? 50;
+      return approvalScopes(server, tenant)
+        .flatMap((s) => s.list(limit))
+        .sort((a, b) => b.created_at - a.created_at)
+        .slice(0, limit)
         .map(approvalDto);
     }),
 
@@ -1074,6 +1126,8 @@ export function buildRoutes(options: ApiOptions): Route[] {
         throw badRequest('state must be "granted" or "denied"');
       }
       const note = typeof body.note === "string" ? body.note : "";
+      // The toolbox's own request, or one the Claude Code guard parked in the same database.
+      const holder = approvalScopeOf(server, tenant, ctx.params["aprId"]!);
 
       /*
        * "Approve, and allow calls like this for a while": the grant is built
@@ -1085,13 +1139,26 @@ export function buildRoutes(options: ApiOptions): Route[] {
       let remembered: StandingGrantRow | null = null;
       if (body.remember !== undefined && body.remember !== null) {
         if (body.state !== "granted") throw badRequest("remember goes with approving a call, not refusing one");
+        /*
+         * Refused for a Claude Code call. A grant written here would be bounded
+         * by this toolbox's policy and recorded in its name, while the guard
+         * that spends it may be checking calls against another policy file.
+         * A standing permission for a Claude Code tool is a rule naming
+         * `claude-code__<tool>`, written on purpose.
+         */
+        if (holder.scope.component === GUARD_COMPONENT) {
+          throw unprocessable(
+            `"Approve and remember" is not offered for Claude Code's own tools. Approve this call on its own, or add a ` +
+              `rule for this tool (claude-code__…) to the toolbox's policy. Nothing was approved.`
+          );
+        }
         const parsed = RememberSchema.safeParse(body.remember);
         if (!parsed.success) {
           throw badRequest(
             `remember must be {ttlSeconds, maxUses}: ${parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`
           );
         }
-        const scoped = scopedFor(server, tenant);
+        const scoped = holder;
         const row = scoped.get(ctx.params["aprId"]!);
         if (!row) throw notFound(`no approval request with id ${ctx.params["aprId"]}`);
         if (row.state !== "pending") throw conflict(`approval ${row.id} is already ${row.state} and cannot be decided again`);
@@ -1130,10 +1197,10 @@ export function buildRoutes(options: ApiOptions): Route[] {
         typeof (body.classify as Record<string, unknown> | undefined)?.["effect"] === "string"
           ? ((body.classify as Record<string, unknown>)["effect"] as string)
           : null;
-      const result = scopedFor(server, tenant).decideChecked(ctx.params["aprId"]!, body.state, ctx.actor, note);
+      const result = holder.decideChecked(ctx.params["aprId"]!, body.state, ctx.actor, note);
       if (!result.ok && remembered) {
         // Lost a race after the grant was made: withdraw it, and say so in the log.
-        scopedFor(server, tenant).revokeGrant(remembered.id, "system");
+        holder.revokeGrant(remembered.id, "system");
         auditFor(server, ctx.actor).append({
           tool: remembered.tool_match,
           decision: "deny",
@@ -1184,7 +1251,7 @@ export function buildRoutes(options: ApiOptions): Route[] {
         ...approvalDto(result.row),
         classified,
         classifyWarning,
-        remembered: remembered ? grantDto(scopedFor(server, tenant).getGrant(remembered.id) ?? remembered) : null
+        remembered: remembered ? grantDto(holder.getGrant(remembered.id) ?? remembered) : null
       };
     }),
 

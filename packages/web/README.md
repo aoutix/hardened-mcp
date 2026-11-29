@@ -15,8 +15,9 @@ Everything the gateway and the CLI can do, from a browser, in plain words: the
 seven-step getting-started guide; adding a server from the ready-made catalog,
 the public MCP list, or a pasted README, with **Test it** before anything is
 saved; signing in to services that use "Sign in with…", and keys kept in a
-locked file; connecting Claude Desktop, Claude Code, Cursor, VS Code or
-Windsurf to a gateway in one click (and undoing it); servers added, changed or
+locked file; connecting Claude Desktop, Claude Code, Cursor, VS Code, Codex and
+the ChatGPT desktop app, GitHub Copilot CLI, Antigravity CLI, Devin Desktop (or older Windsurf), Junie or Roo
+Code to a gateway in one click (and undoing it); servers added, changed or
 removed on a running gateway without a restart; creating and starting gateways;
 deciding approvals (once, or "don't ask again" for a while); pre-approvals;
 what each tool may do and its input limits; turning tools off; reviewing tools

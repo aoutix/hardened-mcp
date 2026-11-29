@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { connectApi, type ConnectClient } from "../../api/connect";
+import { connectApi, type ConnectClient, type ConnectScope } from "../../api/connect";
 import type { AttachResponse } from "../../api/onboarding";
 import { Banner, Button, Icon, LinkButton, Pill, Skeleton, cx, useResource } from "../../kit";
 import { onboardingApi } from "../add/client";
 import { Path } from "./shared";
+import { ImportServers, ImportServersButton } from "./ImportServers";
 import { UndoConnection } from "./UndoConnection";
-import { APP_DOWNLOADS, appLabel, canAttach, errorText, labelWithFolder, plain, sentence } from "./words";
+import { APP_DOWNLOADS, appLabel, attachLine, canAttach, connectedLine, connectionOf, errorText, labelWithFolder, plain, runningDirectly, sentence } from "./words";
 
 /**
  * Connect a gateway to an AI app in one click (Claude Desktop, Claude Code,
@@ -14,7 +15,7 @@ import { APP_DOWNLOADS, appLabel, canAttach, errorText, labelWithFolder, plain, 
  */
 export interface AttachAppProps {
   gatewayId: string;
-  onDone: (result: AttachResponse & { appLabel: string }) => void;
+  onDone: (result: AttachResponse & { appLabel: string; scope: ConnectScope }) => void;
   compact?: boolean;
   /** Offer only this app (the wizard's "Connect it to your toolbox" on one card). */
   scope?: string;
@@ -24,7 +25,7 @@ export interface AttachAppProps {
  * The last result, kept outside React: connecting can register things the
  * shell notices, and a remount must not take away the "restart once" words.
  */
-const kept: { done: (AttachResponse & { appLabel: string; scope: string }) | null } = { done: null };
+const kept: { done: (AttachResponse & { appLabel: string; scope: ConnectScope }) | null } = { done: null };
 
 export function AttachApp({ gatewayId, onDone, compact, scope }: AttachAppProps) {
   const clients = useResource(() => connectApi.clients(), []);
@@ -64,7 +65,7 @@ export function AttachApp({ gatewayId, onDone, compact, scope }: AttachAppProps)
         const label = appLabel(c.scope);
         justConnected.current = true;
         setDone({ ...r, appLabel: label, scope: c.scope });
-        onDone({ ...r, appLabel: label });
+        onDone({ ...r, appLabel: label, scope: c.scope });
         clients.reload();
       })
       .catch((err) => setError({ scope: c.scope, text: errorText(err) }))
@@ -73,6 +74,7 @@ export function AttachApp({ gatewayId, onDone, compact, scope }: AttachAppProps)
 
   if (done) {
     const client = all.find((c) => c.scope === done.scope) ?? null;
+    const ownServers = client?.servers ? runningDirectly(client.servers).length : 0;
     return (
       <div className="flex flex-col gap-4">
         <div ref={result} tabIndex={-1} role="status" className="flex flex-col gap-3 rounded-[18px] bg-ok-tint p-5 outline-none focus-visible:outline-2 focus-visible:outline-[var(--focus)]">
@@ -82,7 +84,7 @@ export function AttachApp({ gatewayId, onDone, compact, scope }: AttachAppProps)
           </p>
           <p className="text-[14px] text-muted">
             {done.alreadyConnected
-              ? "Nothing needed changing. Your servers reach it through the toolbox."
+              ? `Nothing needed changing.${ownServers > 0 ? " Its own servers still run directly; bring them in below." : ""}`
               : `${done.appLabel} reads its list of servers when it opens, so it needs one restart to find your toolbox. After that, servers you add show up by themselves.`}
           </p>
           {done.restartHint && <p className="text-[14px] font-medium">{sentence(plain(done.restartHint))}</p>}
@@ -97,6 +99,7 @@ export function AttachApp({ gatewayId, onDone, compact, scope }: AttachAppProps)
             </span>
           )}
         </div>
+        {client?.attachedTo && <ImportServers scope={client.scope} {...(clients.data?.projectDir ? { projectDir: clients.data.projectDir } : {})} />}
         <div className="flex flex-wrap gap-2">
           {client && (
             <Button size="sm" variant="ghost" icon="refresh" onClick={() => setUndoing({ ...client, canRevert: true })}>
@@ -172,11 +175,9 @@ export function AttachApp({ gatewayId, onDone, compact, scope }: AttachAppProps)
                 {c.error
                   ? sentence(plain(c.error))
                   : connected
-                    ? "It already reaches its servers through a toolbox."
+                    ? connectedLine(c.servers, connectionOf(c))
                     : ok
-                      ? c.serverCount > 0
-                        ? `Adds your toolbox beside the ${c.serverCount} ${c.serverCount === 1 ? "server" : "servers"} it already has. ${c.serverCount === 1 ? "That one keeps" : "Those keep"} working as before, but without the toolbox's protection.`
-                        : "Adds your toolbox to it."
+                      ? attachLine(c.servers?.length ?? c.serverCount)
                       : "This app isn't on this computer."}
               </span>
               {error?.scope === c.scope && (
@@ -190,6 +191,7 @@ export function AttachApp({ gatewayId, onDone, compact, scope }: AttachAppProps)
                     Connect {appLabel(c.scope)}
                   </Button>
                 )}
+                {connected && <ImportServersButton client={c} {...(clients.data?.projectDir ? { projectDir: clients.data.projectDir } : {})} />}
                 {c.canRevert && (
                   <Button size="sm" variant="ghost" icon="refresh" onClick={() => setUndoing(c)}>
                     Undo connection

@@ -82,9 +82,13 @@ export function ActivityPage() {
 
   const params = apiParams(sent, tenant, now);
   const key = JSON.stringify(params);
+  // The newest page polls, so a call made through the toolbox appears without
+  // pressing Refresh. Not once older entries are paged in: that view is the
+  // reader's to scroll, and a reload under it would move what they are reading.
   const page = useResource(
     () => api.audit(serverId, cursor === undefined ? params : { ...params, cursor: String(cursor) }),
-    [serverId, key, cursor]
+    [serverId, key, cursor],
+    cursor === undefined ? 5_000 : undefined
   );
   const meta = useResource(() => api.redaction(), []);
 

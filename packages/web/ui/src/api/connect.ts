@@ -46,7 +46,17 @@ export type ConnectScope =
   | "cursor-user"
   | "vscode-project"
   | "vscode-user"
-  | "windsurf";
+  | "windsurf"
+  | "copilot-cli"
+  | "antigravity"
+  | "antigravity-project"
+  | "devin"
+  | "devin-project"
+  | "junie"
+  | "junie-project"
+  | "roo-project"
+  | "codex"
+  | "codex-project";
 
 export interface ConnectClient {
   scope: ConnectScope;
@@ -68,6 +78,64 @@ export interface ConnectClient {
   installed?: boolean;
   /** A toolbox can be connected to it in one click, even with no servers yet. */
   canAttach?: boolean;
+  /** The toolbox it was connected to from this console, when it was. */
+  attachedTo?: { gatewayId: string; entryName: string } | null;
+  /** How it is connected; only "console" can have servers brought in. Null when the console didn't connect it. */
+  connection?: "console" | "adopt" | "entry-missing" | "toolbox-missing" | null;
+  /** The servers the app runs itself (its settings, and Claude Desktop's extensions). Names only. */
+  servers?: AppServer[];
+  /** What an earlier "Bring in servers" brought into the toolbox. */
+  imported?: { name: string; upstream: string; source: "config" | "extension" }[];
+  /** That bringing-in can be undone. */
+  canUndoImport?: boolean;
+}
+
+/** One server an app runs itself, as "Bring in servers" lists it. Values never leave the console. */
+export interface AppServer {
+  /** The entry's name in the app, or the extension's display name. */
+  name: string;
+  transport: "stdio" | "http" | "sse";
+  source: "config" | "extension";
+  importable: boolean;
+  /** Why it can't be brought in. */
+  reason?: string;
+  /** The toolbox already has a server that runs the same program or reaches the same address. */
+  inToolbox?: string;
+  /** The name it would have in the toolbox. */
+  upstreamName?: string;
+  /** Settings whose values would go into the locked keys (names only). */
+  keysLocked: string[];
+  /** Its address is on this computer or the local network, which needs confirming. */
+  needsLocalHttp: boolean;
+  extensionId?: string;
+  /** Extensions only: switched on in Claude. */
+  enabled?: boolean;
+}
+
+export interface ConnectImportResult {
+  imported: { name: string; source: "config" | "extension"; upstream: string; tools: number; keysLocked: string[] }[];
+  /** Already in the toolbox: only the app's own copy was taken out. */
+  takenOut: { name: string; source: "config" | "extension"; upstream: string }[];
+  /** Did not connect, so left in the app untouched. */
+  failures: { name: string; source: "config" | "extension"; code: string; message: string }[];
+  restartHint: string;
+  /** Claude Desktop extensions the person switches off in Claude themselves. */
+  extensionsToSwitchOff: { id: string; name: string; enabled: boolean }[];
+  /** Other apps that run this toolbox, and so get these servers too. */
+  otherApps: string[];
+  warning: string | null;
+}
+
+export interface ConnectImportUndoResult {
+  restored: string[];
+  missing: string[];
+  removed: string[];
+  extensions: { id: string; name: string }[];
+  keysDeleted: string[];
+  keysKept: string[];
+  restartHint: string;
+  note: string | null;
+  warning: string | null;
 }
 
 export interface ConnectClients {
@@ -231,6 +299,9 @@ export interface ConnectRevertResult {
   leftInPlace: string[];
   refusedToDelete: { path: string; why: string }[];
   backupRemoved: string;
+  /** Servers an earlier "Bring in servers" added, which stay in the toolbox. */
+  importedKept?: string[];
+  importedNote?: string;
   warning: string | null;
 }
 
@@ -276,9 +347,32 @@ export interface CreateGatewayResult {
   warning: string | null;
 }
 
+/** The Claude Code guard's hooks in Claude Code's user settings. Names files, never their contents. */
+export interface GuardState {
+  installed: boolean;
+  /** Our hooks are there but someone has edited them since. */
+  changedByHand: boolean;
+  settingsPath: string;
+  configPath: string | null;
+  serverId: string | null;
+}
+
+export interface GuardChange {
+  installed: boolean;
+  changed: boolean;
+  settingsPath: string;
+  observing?: boolean;
+  restartHint: string;
+  warning: string | null;
+}
+
 /* --------------------------------------------------------------- functions */
 
 export const connectApi = {
+  /** Whether every Claude Code tool is checked by a toolbox first (all projects). */
+  guard: () => call<GuardState>("/api/v1/guard/claude-code?scope=user"),
+  setGuard: (install: boolean, serverId: string) =>
+    call<GuardChange>("/api/v1/guard/claude-code", post({ scope: "user", serverId, install, confirm: true })),
   clients: (projectDir?: string) =>
     call<ConnectClients>(
       `/api/v1/connect/clients${projectDir ? `?projectDir=${encodeURIComponent(projectDir)}` : ""}`
@@ -292,5 +386,20 @@ export const connectApi = {
       "/api/v1/connect/revert",
       post({ scope, purge, confirm: true, ...(projectDir ? { projectDir } : {}) })
     ),
-  createGateway: (input: CreateGatewayInput) => call<CreateGatewayResult>("/api/v1/gateways", post(input))
+  createGateway: (input: CreateGatewayInput) => call<CreateGatewayResult>("/api/v1/gateways", post(input)),
+  /** Tests each chosen server, then moves the ones that connect from the app into its toolbox. */
+  importServers: (input: { scope: ConnectScope; names: string[]; extensions: string[]; projectDir?: string; acknowledged?: boolean }) =>
+    call<ConnectImportResult>(
+      "/api/v1/connect/import",
+      post({
+        scope: input.scope,
+        names: input.names,
+        extensions: input.extensions,
+        confirm: true,
+        ...(input.projectDir ? { projectDir: input.projectDir } : {}),
+        ...(input.acknowledged ? { acknowledged: { loosens: true } } : {})
+      })
+    ),
+  undoImport: (scope: ConnectScope, projectDir?: string) =>
+    call<ConnectImportUndoResult>("/api/v1/connect/import/undo", post({ scope, confirm: true, ...(projectDir ? { projectDir } : {}) }))
 };

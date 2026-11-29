@@ -64,6 +64,19 @@ export interface RememberOnApprove {
  */
 export function rememberOnApprove(options: RememberOnApprove): StandingGrantRow {
   const { store, row, actor } = options;
+  /*
+   * Not for a call the Claude Code guard held (its component, written out:
+   * this package does not depend on the gateway's). Refused for the same
+   * reason and in the same words as in the console: a grant would be bounded
+   * by whichever policy is found here, not necessarily the one the guard
+   * checks calls against.
+   */
+  if (row.component === "guard:claude-code") {
+    throw new GrantCommandError(
+      `"Approve and remember" is not offered for Claude Code's own tools. Approve this call on its own, or add a ` +
+        `rule for this tool (claude-code__…) to the toolbox's policy. Nothing was approved.`
+    );
+  }
   try {
     const { audit, policyPath } = auditFor(store, row.component, actor);
     return rememberShared({
