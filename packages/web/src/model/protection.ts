@@ -116,6 +116,7 @@ export interface ToolProtection {
     readonly differences: readonly string[];
   } | null;
   /** Advertised but unrunnable: approval required, approvals disabled. */
+  /** Asks first while approvals are switched off, and no active pre-approval covers it. */
   readonly unreachable: boolean;
   readonly requiresApproval: boolean;
   /**
@@ -487,7 +488,12 @@ export function toolProtection(
       matchedRule && matchedRule.id === `console-${tool.name}` ? { ruleId: matchedRule.id } : null,
     boundsDrift: boundsDrift(policy, tool.name, matchedRule),
     requiresApproval: decision.kind === "approve",
-    unreachable: decision.kind === "approve" && policy.approvals.mode === "deny",
+    // Core spends a covering standing grant before it checks whether approvals are off, so a
+    // pre-approved tool still runs its covered calls; only one nothing covers can never run.
+    unreachable:
+      decision.kind === "approve" &&
+      policy.approvals.mode === "deny" &&
+      !grants.some((grant) => grantCoversTool(grant, tool.name, decision.effect).matches),
     exposure: {
       disabled: tool.disabled !== null,
       setBy: tool.disabled?.setBy ?? null,
@@ -512,7 +518,7 @@ export function toolProtection(
     schemaClosed:
       schema.additionalProperties === false ? true : schema.additionalProperties === true ? false : null,
     standingGrants: grants.map((grant) => {
-      const match = grantCoversTool(grant, tool.name, tool.effect);
+      const match = grantCoversTool(grant, tool.name, decision.effect);
       return {
         grantId: grant.id,
         reason: grant.reason,

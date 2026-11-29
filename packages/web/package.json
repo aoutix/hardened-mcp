@@ -1,6 +1,6 @@
 {
   "name": "hmcp-web",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "The hardened-mcp review console: what each gateway exposes, and why.",
   "license": "SEE LICENSE IN LICENSE",
   "author": "Aditya Das",
@@ -50,10 +50,10 @@
     "lint:ui": "eslint --config ui/eslint.config.js --max-warnings 0 ui/src"
   },
   "dependencies": {
-    "hmcp-core": "0.2.0",
-    "hmcp-scanner": "0.2.0",
+    "hmcp-core": "0.2.1",
+    "hmcp-scanner": "0.2.1",
     "commander": "^15.0.0",
-    "hmcp-gateway": "0.2.0",
+    "hmcp-gateway": "0.2.1",
     "yaml": "^2.7.0",
     "zod": "^4.0.0"
   },

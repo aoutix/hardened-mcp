@@ -165,7 +165,9 @@ function WhatItDoes({ tool }: { tool: ToolProtection }) {
   // A finding with the text left as the server sent it, and the tool not hidden, was accepted after review.
   const accepted = found.length > 0 && !tool.hiddenByPolicy && !rewritten;
   return (
-    <Section title="What it does">
+    // The server wrote this for the AI ("use this when…"), so it is headed as the server's words, not as ours,
+    // unless the toolbox changed it; then it is what the AI is told, and the server's own words are below.
+    <Section title={rewritten ? "What your AI is told about it" : `What ${tool.upstream} says about it`}>
       <p className="text-[14.5px] whitespace-pre-wrap text-ink">
         {tool.description || <span className="text-soft italic">The connected server gave no description.</span>}
       </p>
@@ -199,7 +201,7 @@ function WhatItDoes({ tool }: { tool: ToolProtection }) {
 
       {rewritten && (
         <details className="mt-3">
-          <summary className="cursor-pointer text-[13px] font-semibold text-soft">Show original</summary>
+          <summary className="cursor-pointer text-[13px] font-semibold text-soft">{`What ${tool.upstream} originally said`}</summary>
           <p className="mt-2 mb-2 text-[12.5px] text-soft">
             What the connected server sent (removed lines) and what your AI sees instead (added lines).
           </p>
