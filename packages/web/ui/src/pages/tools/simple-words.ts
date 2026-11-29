@@ -255,24 +255,32 @@ export function groupStatus(key: GroupKey, tools: ToolProtection[], ctx: StatusC
   return `${watching ? "Runs for now. " : ""}Mixed: ${mixedList(tools, ctx)}`;
 }
 
-const GROUP_FLAG_ORDER: readonly FlagKey[] = ["inj", "unreach", "changed", "bounds", "grant"];
+const GROUP_FLAG_ORDER: readonly FlagKey[] = ["inj", "unreach", "changed", "bounds", "unbounded", "grant"];
 
 const GROUP_FLAG_TEXT: Record<FlagKey, (n: number) => string> = {
   inj: (n) => `${n} with hidden instructions`,
   unreach: (n) => `${n} can never run`,
   changed: (n) => `${n} changed`,
   bounds: (n) => `${n} ${n === 1 ? "has" : "have"} limits`,
+  unbounded: (n) => `${n} ${n === 1 ? "input" : "inputs"} unlimited`,
   grant: (n) => `${n} pre-approved`
 };
 
 /**
  * The flags of a group's tools, counted, for the group line. A closed group
  * must not hide that one of its tools carried hidden instructions.
+ *
+ * Each flag counts tools, except "unlimited", which counts the inputs: "3
+ * inputs unlimited" is the true sentence, and a tool count under that word
+ * would not be.
  */
 export function groupFlags(tools: ToolProtection[], changed: ReadonlySet<string>): ToolFlag[] {
   const count = new Map<FlagKey, { n: number; tone: ToolFlag["tone"] }>();
   for (const t of tools) {
-    for (const f of flagsOf(t, changed.has(t.name))) count.set(f.key, { n: (count.get(f.key)?.n ?? 0) + 1, tone: f.tone });
+    for (const f of flagsOf(t, changed.has(t.name))) {
+      const by = f.key === "unbounded" ? t.unboundedInputs.length : 1;
+      count.set(f.key, { n: (count.get(f.key)?.n ?? 0) + by, tone: f.tone });
+    }
   }
   return GROUP_FLAG_ORDER.filter((k) => count.has(k)).map((k) => ({ key: k, text: GROUP_FLAG_TEXT[k](count.get(k)!.n), tone: count.get(k)!.tone }));
 }

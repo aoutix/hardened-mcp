@@ -42,6 +42,8 @@ const tool = (over: Partial<ToolProtection>): ToolProtection =>
     exposure: { disabled: false, setBy: null, setAt: null, reason: null, policyWouldExpose: false },
     args: [],
     schemaClosed: null,
+    unboundedInputs: [],
+    unboundedOpen: false,
     standingGrants: [],
     ...over
   }) as ToolProtection;

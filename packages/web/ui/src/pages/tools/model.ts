@@ -69,6 +69,13 @@ export function verdictSentence(tool: ToolProtection): string {
   }
   if (tool.verdict.kind === "deny") return "Blocked. Your AI can see it, but every call to it is refused.";
   const b = tool.bounds;
+  // The verdict skips limits, so it can say "runs freely" of a tool no call can get through.
+  const caught = requiredCaught(tool, b);
+  if (caught.length > 0) {
+    return `Every call ${b!.unknownArgs === "approve" ? "asks you first" : "is blocked"}, because ${andList(caught)} ${
+      caught.length === 1 ? "is" : "are"
+    } required and its limits don't mention ${caught.length === 1 ? "it" : "them"}.`;
+  }
   if (tool.verdict.kind === "approve") {
     if (!b) return "Asks you first before it runs.";
     return b.onViolation === "approve"
@@ -84,7 +91,7 @@ export function outsideLimits(onViolation: "deny" | "approve"): string {
   return onViolation === "approve" ? "asks you first" : "is blocked";
 }
 
-export type FlagKey = "changed" | "inj" | "unreach" | "bounds" | "grant";
+export type FlagKey = "changed" | "inj" | "unreach" | "bounds" | "unbounded" | "grant";
 
 export interface ToolFlag {
   key: FlagKey;
@@ -102,6 +109,8 @@ export function flagsOf(tool: ToolProtection, changed: boolean): ToolFlag[] {
   if (tool.injection && tool.injection.length > 0) flags.push({ key: "inj", text: "Hidden instructions found", tone: "bad" });
   if (tool.unreachable) flags.push({ key: "unreach", text: "Can never run", tone: "bad" });
   if (tool.bounds) flags.push({ key: "bounds", text: "Has limits", tone: "neutral" });
+  // Limits that let every other input through: worth seeing, not alarming.
+  if (tool.unboundedInputs.length > 0) flags.push({ key: "unbounded", text: "Some inputs unlimited", tone: "neutral" });
   if (preApproved(tool)) flags.push({ key: "grant", text: "Pre-approved", tone: "ok" });
   return flags;
 }
@@ -190,6 +199,8 @@ export function describeLimit(c: Limit): string {
   if (c.within) parts.push(`inside ${typeof c.within === "string" ? c.within : c.within.join(" or ")}`);
   if (c.host) parts.push(`a web address on ${c.host.join(", ")}`);
   if (c.pattern) parts.push("matching a pattern set in the settings file");
+  // An empty limit claims the input with no limit on it: "Allow any value".
+  if (Object.keys(c).every((k) => k === "optional")) return "may be any value";
   const text = parts.length ? `must be ${parts.join(", ")}` : "is limited";
   return c.optional ? `${text}, or left out` : text;
 }
@@ -200,10 +211,54 @@ export function limitLines(bounds: BoundsView | null): string[] {
   return bounds.paths.map((p) => `${p} ${describeLimit((bounds.constraints[p] ?? {}) as Limit)}`);
 }
 
+/** "to", "to and memo", "to, memo and amount". */
+export function andList(names: readonly string[]): string {
+  return names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
+/** The top-level input a limit path is under: `items` for `items[].qty`. */
+export function topInput(path: string): string {
+  return /^[^.[\]]*/.exec(path)![0];
+}
+
+/** One input a Block or Ask setting for "anything else the tool is sent" would catch. */
+export interface Caught {
+  name: string;
+  /** Required and no limit reaches it: every call sends it, so every call is caught. */
+  required: boolean;
+  /** The limits under it, when some reach inside: the rest of it, or an empty one, is caught. */
+  only: string[] | null;
+  list: boolean;
+}
+
+/**
+ * The tool's inputs the limits at these paths don't claim, required ones
+ * first. Mirrors the gateway: a limit claims its own path and what is under
+ * it, so `items[].qty` leaves `items[].sku` and an empty `items: []` unclaimed.
+ */
+export function caughtInputs(tool: ToolProtection, paths: readonly string[]): Caught[] {
+  const out: Caught[] = [];
+  for (const a of tool.args) {
+    if (paths.includes(a.name)) continue;
+    const under = paths.filter((p) => topInput(p) === a.name);
+    out.push({ name: a.name, required: a.required && under.length === 0, only: under.length > 0 ? under : null, list: a.type === "array" });
+  }
+  return [...out.filter((c) => c.required), ...out.filter((c) => !c.required && !c.only), ...out.filter((c) => c.only)];
+}
+
+/** Required inputs these limits catch on every call. Empty when anything else is let through. */
+export function requiredCaught(tool: ToolProtection, bounds: Pick<BoundsView, "paths" | "unknownArgs"> | null): string[] {
+  if (!bounds || bounds.unknownArgs === "allow") return [];
+  return caughtInputs(tool, bounds.paths)
+    .filter((c) => c.required)
+    .map((c) => c.name);
+}
+
+/** What happens to anything else the tool is sent, in the limits editor's own words. */
 export const UNKNOWN_ARGS_TEXT: Record<"allow" | "deny" | "approve", string> = {
-  allow: "Inputs no limit mentions are let through.",
-  approve: "A call with an input no limit mentions asks you first.",
-  deny: "A call with an input no limit mentions is blocked."
+  allow: "Anything else the tool is sent is let through without a check.",
+  approve: "A call sending anything else asks you first.",
+  deny: "A call sending anything else is blocked."
 };
 
 /* ------------------------------------------------------------------ errors */

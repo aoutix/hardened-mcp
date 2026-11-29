@@ -1,6 +1,6 @@
 {
   "name": "hardened-mcp",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Command line for hardened-mcp: start the console, approvals, audit verification and policy inspection.",
   "license": "SEE LICENSE IN LICENSE",
   "author": "Aditya Das",
@@ -38,9 +38,9 @@
     "node": ">=22.19.0"
   },
   "dependencies": {
-    "hmcp-core": "0.2.1",
-    "hmcp-scanner": "0.2.1",
-    "hmcp-web": "0.2.1",
+    "hmcp-core": "0.2.2",
+    "hmcp-scanner": "0.2.2",
+    "hmcp-web": "0.2.2",
     "commander": "^15.0.0",
     "yaml": "^2.7.0"
   }

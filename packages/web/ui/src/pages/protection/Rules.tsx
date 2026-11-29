@@ -45,7 +45,7 @@ const OUTSIDE: Record<string, string> = {
   approve: "held for you",
 };
 const UNKNOWN: Record<string, string> = {
-  allow: "allowed",
+  allow: "let through",
   approve: "held for you",
   deny: "blocked",
 };
@@ -300,7 +300,7 @@ function RuleItem({
               </span>
               <p className="mt-1 text-soft">
                 Calls outside the limits are{" "}
-                {OUTSIDE[r.onViolation] ?? r.onViolation}. Other inputs are{" "}
+                {OUTSIDE[r.onViolation] ?? r.onViolation}. Anything else the tool is sent is{" "}
                 {UNKNOWN[r.unknownArgs] ?? r.unknownArgs}.
               </p>
             </div>
@@ -926,19 +926,26 @@ function RuleEditor({
                     ]}
                   />
                 </Field>
+                {/*
+                 * The Tools page's words. Not its default: a rule here can
+                 * match many tools by pattern, and without each one's inputs
+                 * this page can't warn that blocking the rest would block
+                 * every call that sends a required input.
+                 */}
                 <Field
-                  label="Inputs no limit mentions"
+                  label="Anything else the tool is sent"
                   technical="unknown_args"
+                  help="Inputs your limits don't mention. Letting them through means an extra input like force: true isn't checked."
                 >
                   <Segmented<"allow" | "deny" | "approve">
-                    label="Inputs no limit mentions"
+                    label="Anything else the tool is sent"
                     size="sm"
                     value={unknownArgs}
                     onChange={edit(setUnknownArgs)}
                     options={[
-                      { value: "allow", label: "Allow" },
-                      { value: "approve", label: "Ask me" },
-                      { value: "deny", label: "Block" },
+                      { value: "deny", label: "Block it" },
+                      { value: "approve", label: "Ask me first" },
+                      { value: "allow", label: "Let it through" },
                     ]}
                   />
                 </Field>

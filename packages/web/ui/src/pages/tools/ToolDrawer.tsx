@@ -496,6 +496,21 @@ function Limits({ tool }: { tool: ToolProtection }) {
             A call that breaks a limit {b.onViolation === "approve" ? "asks you first" : "is blocked"}.{" "}
             {UNKNOWN_ARGS_TEXT[b.unknownArgs]}
           </p>
+          {/* Names only: the rule reads as covering the whole tool, and these it doesn't. */}
+          {tool.unboundedInputs.length > 0 && (
+            <p className="text-[13px] text-ink">
+              {/* Complete only when the schema names every input the tool takes. */}
+              {tool.unboundedOpen ? "Inputs with no limits include: " : "These inputs have no limits: "}
+              {tool.unboundedInputs.map((name, i) => (
+                <span key={name}>
+                  {i > 0 && ", "}
+                  <code className="font-mono text-[12.5px]">{name}</code>
+                </span>
+              ))}
+              {tool.unboundedOpen && " and any other input the tool accepts"}. Set “Anything else the tool is sent” to block or ask
+              to cover them.
+            </p>
+          )}
           <p className="font-mono text-[11.5px] text-soft">{b.ruleId}</p>
         </div>
       )}

@@ -12,6 +12,7 @@ import {
   policyDigest,
   previewClearToolRule,
   previewToolRule,
+  requiredInputsCaught,
   ruleToYaml,
   runtimeStateIsLive,
   writeToolRule,
@@ -357,6 +358,31 @@ export async function runRuleCommand(options: RuleCommandOptions): Promise<void>
         write(`  note: no tool this gateway serves reaches "${preview.strandedRule}" any more.`);
       }
       if (preview.nameContradiction) write(`  warning: ${preview.nameContradiction}`);
+      /*
+       * Bounds with no --unknown-args catch every input they don't mention
+       * (deny, unless --on-violation approve). A required one is in every
+       * call, so the rule would refuse or hold all of them while the line
+       * above says the tool runs.
+       */
+      for (const name of requiredInputsCaught(parseSchema(row.input_schema), preview.rule)) {
+        const outcome = preview.rule.unknown_args === "approve" ? "wait for a human" : "be refused";
+        write(
+          `  warning: ${JSON.stringify(name)} is required and no --bound mentions it, so every call would ` +
+            `${outcome} (unknown_args: ${preview.rule.unknown_args}). Bound it too, or pass --unknown-args allow.`
+        );
+      }
+      /*
+       * No bounds, yet every argument is caught: a rule written that way is
+       * kept, as the console keeps it, and --drop-bounds does not change it
+       * (there are no bounds to drop). Said here, not left to the YAML.
+       */
+      if (Object.keys(preview.rule.args ?? {}).length === 0 && preview.rule.unknown_args !== "allow") {
+        const verb = preview.rule.unknown_args === "approve" ? "holds for a human" : "refuses";
+        write(
+          `  note: this rule has no bounds, and still ${verb} any argument it is sent ` +
+            `(unknown_args: ${preview.rule.unknown_args}), as the console keeps it. Pass --unknown-args allow to let them through.`
+        );
+      }
       write("");
       for (const line of ruleToYaml(preview.rule).split("\n")) write(`  ${line}`);
       write("");
@@ -471,6 +497,15 @@ function describeNow(preview: { current: { kind: string; ruleId: string } }): st
     return `${verdict(preview.current.kind)}, by the posture (no rule matches)`;
   }
   return `${verdict(preview.current.kind)}, under "${preview.current.ruleId}"`;
+}
+
+/** The published schema, or nothing when it does not parse: then no warning is better than a wrong one. */
+function parseSchema(text: string): unknown {
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return undefined;
+  }
 }
 
 function describeBounds(bounds: { paths: readonly string[]; unknownArgs: string } | null): string {

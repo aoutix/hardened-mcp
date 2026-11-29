@@ -7,7 +7,34 @@ Versions follow [semver](https://semver.org/), with the pre-1.0 caveat that a
 `0.x` minor bump may change behaviour where a security finding requires it —
 each one is listed under **Changed** with what to do about it.
 
-## [0.2.1] - unreleased
+## [0.2.2] - unreleased
+
+### Changed
+
+- **Limits now catch what they don't mention.** A rule you make in the
+  console that limits some of a tool's inputs treats any input those limits
+  don't mention like a call outside them: blocked, or held for you, as you
+  chose. So `force: true` no longer slips past a limit on `amount`. The rule
+  editor has a new setting, "Anything else the tool is sent" (Block it / Ask
+  me first / Let it through), lists every input it would catch, required
+  ones first, and offers "Allow any value" for an input you want let
+  through. The preview says when every call would be blocked.
+  **What to do:** nothing for existing rules; they keep their setting. When
+  you add limits to a tool, check the list of inputs the editor shows.
+- Rules without limits, and policies written by hand, behave exactly as
+  before.
+- Editing a rule keeps its setting unless you change it, and removing a
+  rule's limits still asks you first.
+
+### Added
+
+- The Tools page flags a rule that leaves some inputs unlimited, and the
+  tool's details name them, nested ones included, and say "and any other
+  input the tool accepts" when the list can't be complete.
+- `hmcp-gateway rule` warns when a required input isn't mentioned by any
+  limit, because every call would then be refused.
+
+## [0.2.1] - 2026-11-29
 
 ### Changed
 

@@ -787,7 +787,13 @@ bound — `file:`, `javascript:` — is refused rather than passed.
 and an open world), `deny`, or `approve`. Without it a bound describes less than it appears to —
 `amount` is bounded while `amount_cents` or `force: true` reaches the upstream unchecked. A bound
 on a container claims everything beneath it, so bounding `items` does not leave its elements
-unclaimed. `hmcp policy` prints the bounds and both settings per rule, and the console's
+unclaimed. A rule written from the console's Tools page or `hmcp-gateway rule --bound` that does
+not say otherwise gets `unknown_args` equal to its `on_violation` (`deny` unless you chose to be
+asked); a rule with no bounds keeps `allow`, and a policy file you wrote keeps the `allow` default.
+Because a required input is sent by every call, leaving one unmentioned refuses (or holds) every
+call: both warn by name. An empty bound such as `to: {}` (the console's “Allow any value”) claims an
+input with no limit on it.
+`hmcp policy` prints the bounds and both settings per rule, and the console's
 Tools page shows them beside the verdict, because "Allowed" for a bounded tool means allowed
 *within these*.
 

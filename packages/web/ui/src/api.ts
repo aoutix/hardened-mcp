@@ -129,6 +129,13 @@ export interface ToolProtection {
   }[];
   /** `true` closed, `false` explicitly open, `null` the upstream did not say. */
   schemaClosed: boolean | null;
+  /**
+   * Top-level inputs the rule's limits leave unlimited, when it has limits and
+   * lets every other input through. Names only. Empty otherwise.
+   */
+  unboundedInputs: string[];
+  /** The tool accepts inputs its schema doesn't name, so `unboundedInputs` is not the whole list. */
+  unboundedOpen: boolean;
   standingGrants: {
     grantId: string;
     reason: string;

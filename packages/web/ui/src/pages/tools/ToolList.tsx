@@ -152,6 +152,7 @@ export const FLAG_ICON: Record<FlagKey, Parameters<typeof Icon>[0]["name"]> = {
   inj: "warning",
   unreach: "lock",
   bounds: "sliders",
+  unbounded: "info",
   grant: "key"
 };
 

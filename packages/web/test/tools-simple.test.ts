@@ -38,6 +38,8 @@ const tool = (name: string, effect: string | null, kind: "allow" | "approve" | "
     exposure: { disabled: false, setBy: null, setAt: null, reason: null, policyWouldExpose: true },
     args: [],
     schemaClosed: null,
+    unboundedInputs: [],
+    unboundedOpen: false,
     standingGrants: [],
     ...over
   }) as ToolProtection;
