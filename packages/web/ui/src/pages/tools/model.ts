@@ -76,9 +76,34 @@ export function verdictSentence(tool: ToolProtection): string {
       : "Asks you first before it runs, and a call that breaks the limits below is blocked.";
   }
   if (!b) return "Runs freely, without asking anyone.";
-  return `Runs freely while its inputs stay within the limits below. A call outside them ${
-    b.onViolation === "approve" ? "asks you first" : "is blocked"
-  }.`;
+  return `Runs freely while its inputs stay within the limits below. A call outside them ${outsideLimits(b.onViolation)}.`;
+}
+
+/** What a call outside a tool's limits gets, as the end of a sentence: "asks you first", "is blocked". */
+export function outsideLimits(onViolation: "deny" | "approve"): string {
+  return onViolation === "approve" ? "asks you first" : "is blocked";
+}
+
+export type FlagKey = "changed" | "inj" | "unreach" | "bounds" | "grant";
+
+export interface ToolFlag {
+  key: FlagKey;
+  text: string;
+  tone: "warn" | "bad" | "neutral" | "ok";
+}
+
+/**
+ * The few facts about a tool worth a second look, in words. One list, so the
+ * row flags and the simple view's per-group counts can't drift apart.
+ */
+export function flagsOf(tool: ToolProtection, changed: boolean): ToolFlag[] {
+  const flags: ToolFlag[] = [];
+  if (changed) flags.push({ key: "changed", text: "Changed", tone: "warn" });
+  if (tool.injection && tool.injection.length > 0) flags.push({ key: "inj", text: "Hidden instructions found", tone: "bad" });
+  if (tool.unreachable) flags.push({ key: "unreach", text: "Can never run", tone: "bad" });
+  if (tool.bounds) flags.push({ key: "bounds", text: "Has limits", tone: "neutral" });
+  if (preApproved(tool)) flags.push({ key: "grant", text: "Pre-approved", tone: "ok" });
+  return flags;
 }
 
 /**

@@ -7,8 +7,10 @@ import {
   Card,
   EmptyState,
   Icon,
+  LinkButton,
   MarkDot,
   PageHeader,
+  Segmented,
   Select,
   Skeleton,
   Tabs,
@@ -19,18 +21,45 @@ import {
   tabPanelId,
   useResource
 } from "../kit";
-import { replace, withQuery } from "../router";
+import { pageHref, replace, withQuery } from "../router";
 import { useGateway } from "../shell/PageContext";
 import { ChangedTools } from "./tools/ChangedTools";
 import { useExposure } from "./tools/exposure";
 import { PostureDialog } from "./tools/PostureDialog";
 import { RuleDialog } from "./tools/RuleDialog";
+import { SimpleTools } from "./tools/SimpleTools";
 import { ToolDrawer } from "./tools/ToolDrawer";
 import { ToolList } from "./tools/ToolList";
 import { FILTER_LABEL, FILTERS, bucketOf, effectOf, errorText, isFilter, plainMessage, type VerdictFilter } from "./tools/model";
 
 type View = "all" | "changed";
 type EffectFilter = "any" | "read" | "write" | "destructive";
+type Look = "simple" | "detailed";
+
+/*
+ * Simple or detailed is how this person likes to read the page, not anything
+ * about the toolbox, so it is kept in this browser (as the theme is) and never
+ * sent to the server. A browser that refuses storage still switches; the
+ * choice just doesn't survive a reload. `?list=` in the address wins over the
+ * stored choice, so a pasted link opens the view it was copied from.
+ */
+const LOOK_KEY = "hmcp.tools.look";
+
+function storedLook(): Look {
+  try {
+    return localStorage.getItem(LOOK_KEY) === "detailed" ? "detailed" : "simple";
+  } catch {
+    return "simple";
+  }
+}
+
+function saveLook(look: Look): void {
+  try {
+    localStorage.setItem(LOOK_KEY, look);
+  } catch {
+    /* a session without storage switches for as long as it lasts */
+  }
+}
 
 const DOT: Record<VerdictFilter, "allow" | "approve" | "deny" | "unclassified" | null> = {
   allow: "allow",
@@ -49,7 +78,7 @@ const DOT: Record<VerdictFilter, "allow" | "approve" | "deny" | "unclassified" |
  * opens the same view, and the ⌘K palette can open a tool's drawer directly.
  */
 export function ToolsPage() {
-  const { serverId, tenant, nav, reload: reloadShell } = useGateway();
+  const { server, serverId, tenant, nav, reload: reloadShell } = useGateway();
   // Slow poll as well as after writes, so a gateway that stops or starts shows up without a reload.
   const protection = useResource(() => api.protection(serverId, tenant), [serverId, tenant], 30_000);
   const changes = useResource(() => getToolChanges(serverId), [serverId], 30_000);
@@ -58,6 +87,7 @@ export function ToolsPage() {
   const [effect, setEffect] = useState<EffectFilter>("any");
   const [ruleFor, setRuleFor] = useState<ToolProtection | null>(null);
   const [posture, setPosture] = useState(false);
+  const [savedLook, setSavedLook] = useState<Look>(storedLook);
   const later = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(later.current), []);
 
@@ -66,6 +96,8 @@ export function ToolsPage() {
   const verdictParam = nav.query.get("verdict");
   const filter: VerdictFilter | null = isFilter(verdictParam) ? verdictParam : null;
   const view: View = nav.query.get("view") === "changed" ? "changed" : "all";
+  const lookParam = nav.query.get("list");
+  const look: Look = lookParam === "detailed" || lookParam === "simple" ? lookParam : savedLook;
 
   /** Re-read everything this page shows, and the shell's counts. */
   const refresh = () => {
@@ -88,7 +120,12 @@ export function ToolsPage() {
   const exposure = useExposure({ serverId, tenant, protection: p, onChanged: refresh });
 
   const tools = useMemo(() => p?.tools ?? [], [p]);
+  const configured = useMemo(() => server?.upstreams ?? [], [server]);
   const changedNames = useMemo(() => new Set((changes.data?.changed ?? []).map((c) => c.tool)), [changes.data]);
+  const withheldNames = useMemo(
+    () => new Set((changes.data?.changed ?? []).filter((c) => c.withheld).map((c) => c.tool)),
+    [changes.data]
+  );
 
   const counts = useMemo(() => {
     const c: Record<VerdictFilter, number> = { allow: 0, approve: 0, deny: 0, unlabelled: 0, off: 0, changed: 0 };
@@ -123,6 +160,11 @@ export function ToolsPage() {
   const setFilter = (f: VerdictFilter | null) => replace(withQuery(nav, { verdict: f }));
   const setView = (v: View) => replace(withQuery(nav, { view: v === "changed" ? v : null }));
   const open = (name: string | null) => replace(withQuery(nav, { tool: name }));
+  const setLook = (l: Look) => {
+    saveLook(l);
+    setSavedLook(l);
+    replace(withQuery(nav, { list: l === "detailed" ? l : null }));
+  };
 
   return (
     <>
@@ -152,7 +194,7 @@ export function ToolsPage() {
         </div>
       )}
 
-      <div className="mb-5">
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <Tabs<View>
           label="Tool views"
           value={view}
@@ -162,6 +204,18 @@ export function ToolsPage() {
             { id: "changed", label: "Changed tools", count: changedCount }
           ]}
         />
+        {view === "all" && (
+          <Segmented<Look>
+            label="How to show tools"
+            size="sm"
+            value={look}
+            onChange={setLook}
+            options={[
+              { value: "simple", label: "Simple" },
+              { value: "detailed", label: "Detailed" }
+            ]}
+          />
+        )}
       </div>
 
       <div role="tabpanel" id={tabPanelId(view)} aria-labelledby={tabId(view)} className="space-y-5">
@@ -196,95 +250,111 @@ export function ToolsPage() {
               </Banner>
             )}
 
-            <Card padded={false}>
-              <div className="space-y-4 border-b border-faint p-5 sm:p-6">
-                <div role="group" aria-label="Show tools that" className="flex flex-wrap gap-2">
-                  {FILTERS.map((f) => (
-                    <Chip
-                      key={f}
-                      label={FILTER_LABEL[f]}
-                      count={p ? counts[f] : null}
-                      dot={DOT[f]}
-                      icon={f === "off" ? "power" : f === "changed" ? "refresh" : null}
-                      on={filter === f}
-                      onClick={() => setFilter(filter === f ? null : f)}
-                    />
-                  ))}
+            {look === "simple" ? (
+              <>
+                {/* The default stance covers every server on this toolbox, so it is changed in one place, not per card. */}
+                <div className="flex flex-wrap items-center gap-3">
+                  <SearchBox value={query} onChange={setQuery} />
+                  <LinkButton href={pageHref(nav, "/protection", { focus: "stance" })} icon="sliders">
+                    Change how careful to be (all servers)
+                  </LinkButton>
                 </div>
-                <div className="flex flex-wrap gap-3">
-                  <div className="relative min-w-0 flex-1 basis-60">
-                    <Icon name="search" size={18} className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-soft" />
-                    <TextInput
-                      type="search"
-                      value={query}
-                      onChange={setQuery}
-                      placeholder="Search by name or description"
-                      aria-label="Search tools by name or description"
-                      className="pl-10"
-                    />
-                  </div>
-                  <Select<EffectFilter>
-                    aria-label="Show tools by what they do"
-                    value={effect}
-                    onChange={setEffect}
-                    className="w-full sm:w-52"
-                    options={[
-                      { value: "any", label: "Any kind of tool" },
-                      { value: "read", label: "Looks only" },
-                      { value: "write", label: "Makes changes" },
-                      { value: "destructive", label: "Deletes" }
-                    ]}
-                  />
-                </div>
-              </div>
-
-              <div className="px-5 pt-1 pb-3 sm:px-6">
-                {!p ? (
-                  <div className="space-y-5 py-4" aria-busy>
-                    {[0, 1, 2, 3].map((i) => (
-                      <div key={i} className="flex items-center gap-4">
-                        <span className="skeleton h-11 w-11 shrink-0 rounded-full" />
-                        <div className="flex-1">
-                          <Skeleton lines={2} />
-                        </div>
-                      </div>
+                <SimpleTools
+                  protection={p}
+                  tools={tools}
+                  query={query}
+                  onClearQuery={() => setQuery("")}
+                  changed={changedNames}
+                  selected={selected}
+                  onOpen={open}
+                  exposure={exposure}
+                  configured={configured}
+                  withheld={withheldNames}
+                  connectionsHref={pageHref(nav, "/connections")}
+                  onPosture={() => setPosture(true)}
+                />
+              </>
+            ) : (
+              <Card padded={false}>
+                <div className="space-y-4 border-b border-faint p-5 sm:p-6">
+                  <div role="group" aria-label="Show tools that" className="flex flex-wrap gap-2">
+                    {FILTERS.map((f) => (
+                      <Chip
+                        key={f}
+                        label={FILTER_LABEL[f]}
+                        count={p ? counts[f] : null}
+                        dot={DOT[f]}
+                        icon={f === "off" ? "power" : f === "changed" ? "refresh" : null}
+                        on={filter === f}
+                        onClick={() => setFilter(filter === f ? null : f)}
+                      />
                     ))}
                   </div>
-                ) : tools.length === 0 ? (
-                  <EmptyState icon="tool" title="No tools yet">
-                    {p.surface.neverPublished
-                      ? "Start the toolbox once and the tools its connected servers offer will appear here."
-                      : "The connected servers on this toolbox don't offer any tools."}
-                  </EmptyState>
-                ) : shown.length === 0 ? (
-                  <EmptyState
-                    icon="search"
-                    title="No tools match"
-                    compact
-                    actions={
-                      <Button
-                        onClick={() => {
-                          setQuery("");
-                          setEffect("any");
-                          setFilter(null);
-                        }}
-                      >
-                        Clear filters
-                      </Button>
-                    }
-                  >
-                    Nothing on this toolbox matches what you picked.
-                  </EmptyState>
-                ) : (
-                  <>
-                    <p className="sr-only" aria-live="polite">
-                      {fmt.plural(shown.length, "tool")} shown
-                    </p>
-                    <ToolList tools={shown} changed={changedNames} selected={selected} onOpen={open} exposure={exposure} />
-                  </>
-                )}
-              </div>
-            </Card>
+                  <div className="flex flex-wrap gap-3">
+                    <SearchBox value={query} onChange={setQuery} />
+                    <Select<EffectFilter>
+                      aria-label="Show tools by what they do"
+                      value={effect}
+                      onChange={setEffect}
+                      className="w-full sm:w-52"
+                      options={[
+                        { value: "any", label: "Any kind of tool" },
+                        { value: "read", label: "Looks only" },
+                        { value: "write", label: "Makes changes" },
+                        { value: "destructive", label: "Deletes" }
+                      ]}
+                    />
+                  </div>
+                </div>
+
+                <div className="px-5 pt-1 pb-3 sm:px-6">
+                  {!p ? (
+                    <div className="space-y-5 py-4" aria-busy>
+                      {[0, 1, 2, 3].map((i) => (
+                        <div key={i} className="flex items-center gap-4">
+                          <span className="skeleton h-11 w-11 shrink-0 rounded-full" />
+                          <div className="flex-1">
+                            <Skeleton lines={2} />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : tools.length === 0 ? (
+                    <EmptyState icon="tool" title="No tools yet">
+                      {p.surface.neverPublished
+                        ? "Start the toolbox once and the tools its connected servers offer will appear here."
+                        : "The connected servers on this toolbox don't offer any tools."}
+                    </EmptyState>
+                  ) : shown.length === 0 ? (
+                    <EmptyState
+                      icon="search"
+                      title="No tools match"
+                      compact
+                      actions={
+                        <Button
+                          onClick={() => {
+                            setQuery("");
+                            setEffect("any");
+                            setFilter(null);
+                          }}
+                        >
+                          Clear filters
+                        </Button>
+                      }
+                    >
+                      Nothing on this toolbox matches what you picked.
+                    </EmptyState>
+                  ) : (
+                    <>
+                      <p className="sr-only" aria-live="polite">
+                        {fmt.plural(shown.length, "tool")} shown
+                      </p>
+                      <ToolList tools={shown} changed={changedNames} selected={selected} onOpen={open} exposure={exposure} />
+                    </>
+                  )}
+                </div>
+              </Card>
+            )}
           </>
         )}
       </div>
@@ -332,6 +402,23 @@ export function ToolsPage() {
 
       {exposure.dialog}
     </>
+  );
+}
+
+/** The search box, shared by both views so a search survives switching between them. */
+function SearchBox({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return (
+    <div className="relative min-w-0 flex-1 basis-60">
+      <Icon name="search" size={18} className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-soft" />
+      <TextInput
+        type="search"
+        value={value}
+        onChange={onChange}
+        placeholder="Search by name or description"
+        aria-label="Search tools by name or description"
+        className="pl-10"
+      />
+    </div>
   );
 }
 

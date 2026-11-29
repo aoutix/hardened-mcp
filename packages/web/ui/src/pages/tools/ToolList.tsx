@@ -2,7 +2,7 @@ import type { ToolProtection } from "../../api";
 import { EFFECT } from "../../copy";
 import { Button, EffectIcon, Icon, Pill, VerdictPill, cx } from "../../kit";
 import type { ExposureControl } from "./exposure";
-import { bucketOf, effectOf, preApproved } from "./model";
+import { bucketOf, effectOf, flagsOf, type FlagKey } from "./model";
 
 /**
  * The tool list, in the reference's "Project" list style: a tile, a name with
@@ -41,7 +41,8 @@ export function ToolList({
   );
 }
 
-const TILE: Record<string, string> = {
+/** The round tile behind a tool's icon, coloured by what it does. Shared with the simple view. */
+export const TILE: Record<string, string> = {
   read: "bg-ok-tint",
   write: "bg-warn-tint",
   destructive: "bg-bad-tint",
@@ -64,7 +65,6 @@ function ToolRow({
   const bucket = bucketOf(tool);
   const effect = effectOf(tool);
   const off = tool.exposure.disabled;
-  const busy = exposure.busy(tool.name);
 
   return (
     <li
@@ -114,41 +114,58 @@ function ToolRow({
         ) : (
           <VerdictPill decision={tool.verdict.kind} />
         )}
-        <Button
-          size="sm"
-          variant="ghost"
-          icon="power"
-          loading={busy}
-          disabled={exposure.blocked !== null}
-          title={exposure.blocked ?? undefined}
-          onClick={(e) => {
-            e.stopPropagation();
-            exposure.set(tool, !off);
-          }}
-          aria-label={`${off ? "Turn on" : "Turn off"} ${tool.name}`}
-          className="justify-center sm:w-[104px]"
-        >
-          {off ? "Turn on" : "Turn off"}
-        </Button>
+        <SwitchButton tool={tool} exposure={exposure} />
       </div>
     </li>
   );
 }
 
-/** The few facts worth a second look, said in words. The long form is in the drawer. */
-function Flags({ tool, changed }: { tool: ToolProtection; changed: boolean }) {
-  const flags: { key: string; text: string; tone: "warn" | "bad" | "neutral" | "ok"; icon: Parameters<typeof Icon>[0]["name"] }[] = [];
-  if (changed) flags.push({ key: "changed", text: "Changed", tone: "warn", icon: "refresh" });
-  if (tool.injection && tool.injection.length > 0)
-    flags.push({ key: "inj", text: "Hidden instructions found", tone: "bad", icon: "warning" });
-  if (tool.unreachable) flags.push({ key: "unreach", text: "Can never run", tone: "bad", icon: "lock" });
-  if (tool.bounds) flags.push({ key: "bounds", text: "Has limits", tone: "neutral", icon: "sliders" });
-  if (preApproved(tool)) flags.push({ key: "grant", text: "Pre-approved", tone: "ok", icon: "key" });
+/**
+ * The quick on/off switch on a row. Shared with the simple view, so both lists
+ * go through the one exposure control and its confirmation rule.
+ */
+export function SwitchButton({ tool, exposure }: { tool: ToolProtection; exposure: ExposureControl }) {
+  const off = tool.exposure.disabled;
+  return (
+    <Button
+      size="sm"
+      variant="ghost"
+      icon="power"
+      loading={exposure.busy(tool.name)}
+      disabled={exposure.blocked !== null}
+      title={exposure.blocked ?? undefined}
+      onClick={(e) => {
+        e.stopPropagation();
+        exposure.set(tool, !off);
+      }}
+      aria-label={`${off ? "Turn on" : "Turn off"} ${tool.name}`}
+      className="justify-center sm:w-[104px]"
+    >
+      {off ? "Turn on" : "Turn off"}
+    </Button>
+  );
+}
+
+/** Each flag's icon. Shared with the simple view's group line. */
+export const FLAG_ICON: Record<FlagKey, Parameters<typeof Icon>[0]["name"]> = {
+  changed: "refresh",
+  inj: "warning",
+  unreach: "lock",
+  bounds: "sliders",
+  grant: "key"
+};
+
+/**
+ * The few facts worth a second look, said in words. The long form is in the
+ * drawer. Shared with the simple view, so a flag means the same in both.
+ */
+export function Flags({ tool, changed }: { tool: ToolProtection; changed: boolean }) {
+  const flags = flagsOf(tool, changed);
   if (flags.length === 0) return null;
   return (
     <div className="mt-1.5 flex flex-wrap gap-1.5">
       {flags.map((f) => (
-        <Pill key={f.key} tone={f.tone} icon={f.icon} className="py-0 text-[11.5px]">
+        <Pill key={f.key} tone={f.tone} icon={FLAG_ICON[f.key]} className="py-0 text-[11.5px]">
           {f.text}
         </Pill>
       ))}

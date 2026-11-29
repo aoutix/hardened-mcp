@@ -7,7 +7,31 @@ Versions follow [semver](https://semver.org/), with the pre-1.0 caveat that a
 `0.x` minor bump may change behaviour where a security finding requires it —
 each one is listed under **Changed** with what to do about it.
 
-## [0.2.0] - unreleased
+## [0.2.1] - unreleased
+
+### Changed
+
+- **The Tools page says why, once per server.** A new Simple view, now the
+  default, groups each server's tools into "Looks at things", "Makes
+  changes", "Deletes or overwrites" and "We're not sure what it does", with
+  one sentence saying why they are in that state, plain tool names with the
+  code name beneath, and warnings shown without opening anything. The old
+  list is still there under **Detailed**, and the console remembers which
+  one you prefer.
+- Statuses never sound safer than they are: while the toolbox only watches
+  they say "would be blocked" and the off switch stays; limits, approvals
+  that are switched off, pre-approvals, hidden tools and changed tools held
+  back are each named.
+- Changing how careful the toolbox is now has one button for all servers,
+  which opens the setting on the Protection page.
+
+### Fixed
+
+- A tool that asks first while approvals are switched off was called
+  "can never run" even when a pre-approval covered it; its pre-approved
+  calls do run, and the console now says so.
+
+## [0.2.0] - 2026-11-29
 
 The theme of this release: your AI app's tool calls should go through the
 toolbox, and the console should tell you plainly when they don't.
