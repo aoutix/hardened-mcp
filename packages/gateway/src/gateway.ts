@@ -278,6 +278,12 @@ function stderrLine(line: string): void {
 export interface GatewayAuthExtra {
   readonly tenant: string;
   readonly actor: string;
+  /**
+   * Set by the HTTP layer when a plug-in authenticator, not the policy's own
+   * token check, vouched for the caller. Such a token is never passed through
+   * to an upstream. Whatever a plug-in puts here is overwritten.
+   */
+  readonly source?: "authenticator";
 }
 
 export interface CallContext {
@@ -2154,7 +2160,13 @@ export class Gateway {
       session,
       server,
       actor: typeof auth?.extra?.actor === "string" ? auth.extra.actor : ACTOR_AGENT,
-      credential: auth?.token ? { token: auth.token, tenant: tenantValue } : undefined,
+      /*
+       * Only a token the policy's own check verified is passed through. A
+       * plug-in authenticator's token was issued for this gateway; relaying
+       * it would hand an upstream a credential that was never meant for it.
+       */
+      credential:
+        auth?.token && auth.extra?.source === undefined ? { token: auth.token, tenant: tenantValue } : undefined,
       client: this.clientOf(server)
     };
   }

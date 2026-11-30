@@ -14,6 +14,7 @@ import {
   guardStatus,
   importCandidates,
   installGuard,
+  outdatedLaunch,
   loadGatewayConfig,
   restartHintFor,
   uninstallGuard,
@@ -44,7 +45,7 @@ import { removeNewToolbox } from "../model/new-toolbox.js";
 import { removeProvisional, saveProvisional } from "../model/provisional-tools.js";
 import { loadServer } from "../model/server.js";
 import { toolboxLabel } from "../model/toolbox-label.js";
-import { LABELS, gatewayAudit, parse, pathDirsFromEnv, projectDirOf, record, withoutSameFile, type ConnectDeps } from "./connect.js";
+import { LABELS, gatewayAudit, launchOf, parse, pathDirsFromEnv, projectDirOf, record, recordRefresh, withoutSameFile, type ConnectDeps } from "./connect.js";
 import { undoImport } from "./connect-import.js";
 import { DEFAULT_GATEWAY_ID, DEFAULT_GATEWAY_LABEL, secretUsage } from "./servers-add.js";
 
@@ -462,6 +463,19 @@ export function connectAppRoutes(options: ApiOptions, deps: ConnectAppDeps = {})
         // One-click Undo, offered on the card after a reload: a note from a click that still describes this connection.
         const note = readNote(options.registryPath, app.id);
         const undoable = info.connection === "console" && !!note && noteMatches(note, targetFor(app.scope, cwd, home));
+        // Connected, but its entry starts an older copy of the toolbox than this one: said before the click. Reads only.
+        const outdated =
+          info.connection === "console" && attached && info.attachedTo
+            ? outdatedLaunch({
+                scope: app.scope,
+                cwd,
+                home,
+                gatewayConfigPath: resolve(expandPath(attached.config_path)),
+                entryName: info.attachedTo.entryName,
+                pathDirs: pathDirsFromEnv(),
+                ...launchOf(options)
+              })
+            : null;
         apps.push({
           id: app.id,
           label: app.name,
@@ -472,6 +486,7 @@ export function connectAppRoutes(options: ApiOptions, deps: ConnectAppDeps = {})
           connected: info.connection === "console",
           connection: info.connection,
           undoable,
+          outdated,
           toolbox: chosen
             ? {
                 id: chosen.id,
@@ -528,6 +543,7 @@ export function connectAppRoutes(options: ApiOptions, deps: ConnectAppDeps = {})
       /* the toolbox: the one it's connected to, one the person confirmed, a one-click one, or a new one */
       let connected: Connected | null = null;
       let attachedHere = false;
+      let updated: { from: string; to: string } | null = null;
       if (alreadyConnected) {
         connected = connectedToolbox(options, scope, cwd);
         if (body.toolbox !== undefined && body.toolbox !== connected.entry.id) {
@@ -535,6 +551,19 @@ export function connectAppRoutes(options: ApiOptions, deps: ConnectAppDeps = {})
         }
         // Its toolbox found by what it runs, under a new id: its records are pointed at that id first.
         adoptToolboxId(options.registryPath, connected);
+        // Its entry may start an older copy of the toolbox (an upgrade since): pointed at this one, nothing else changed.
+        const at = { scope, cwd, home, gatewayConfigPath: connected.configPath, entryName: connected.entryName, pathDirs, ...launchOf(options) };
+        // Why it was left alone is said only when the card offered the update, not on every click.
+        const offered = outdatedLaunch(at) !== null;
+        try {
+          const again = await connectClient({ ...at, registryId: connected.entry.id, refresh: true });
+          updated = again.refreshed;
+          if (again.leftAsIs && offered) warnings.push(again.leftAsIs);
+          const w = recordRefresh(connected.configPath, ctx.actor, scope, again, connected.entry.id);
+          if (w) warnings.push(w);
+        } catch (err) {
+          warnings.push(`${app.name} still starts the copy of your toolbox it started before, because updating it failed: ${(err as Error).message}`);
+        }
       } else {
         const existing = defaultToolbox(options.registryPath);
         if (!existing && body.toolbox !== undefined) {
@@ -556,7 +585,7 @@ export function connectAppRoutes(options: ApiOptions, deps: ConnectAppDeps = {})
           const configPath = resolve(expandPath(existing.config_path));
           let attached;
           try {
-            attached = await connectClient({ scope, cwd, home, gatewayConfigPath: configPath, pathDirs, registryId: existing.id });
+            attached = await connectClient({ scope, cwd, home, gatewayConfigPath: configPath, pathDirs, registryId: existing.id, ...launchOf(options) });
           } catch (err) {
             asHttp(err);
           }
@@ -808,6 +837,7 @@ export function connectAppRoutes(options: ApiOptions, deps: ConnectAppDeps = {})
           configPath: target.path,
           backupPath: backupPath(target),
           alreadyConnected,
+          refreshed: updated,
           imported,
           takenOut,
           left,

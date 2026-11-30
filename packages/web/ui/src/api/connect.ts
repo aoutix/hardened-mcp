@@ -408,6 +408,8 @@ export interface ConnectAppInfo {
   connection: "console" | "adopt" | "entry-missing" | "toolbox-missing" | null;
   /** A one-click connect here can be undone in one click (its note still matches). */
   undoable: boolean;
+  /** Connected, but it starts an older copy of the toolbox: what it runs and what connecting again would use. */
+  outdated?: { runs: string; current: string } | null;
   /** Null: there is no toolbox yet, and one click makes one (it starts by only watching). */
   toolbox: ConnectAppToolbox | null;
   /** Open right now: advice only. Null when it can't be told. */
@@ -436,6 +438,8 @@ export interface ConnectAppConnected {
   configPath: string;
   backupPath: string;
   alreadyConnected: boolean;
+  /** It was connected, and now starts this copy of the toolbox instead of an older one. */
+  refreshed?: { from: string; to: string } | null;
   /** `name` in the app, `upstream` in the toolbox, `tools` it offered when tested. */
   imported: { name: string; upstream: string; tools: number }[];
   /** Already in the toolbox: only the app's own copy was taken out. */

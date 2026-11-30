@@ -22,6 +22,7 @@ import {
   connectLabel,
   connectionNote,
   guardHelp,
+  outdatedLine,
   planLine,
   planOf,
   quitHint,
@@ -359,6 +360,7 @@ function AppCard({
           {quitHint(app.label)}
         </p>
       )}
+      {app.connected && app.outdated && <p className="text-[13px] font-medium text-warn">{outdatedLine(app.label, app.outdated)}</p>}
       {app.error && <p className="text-[13px] text-bad">{sentence(plain(app.error))}</p>}
       {note && <p className="text-[13px] text-muted">{note}</p>}
       {app.id === "claude-code" && !note && <Checkbox checked={guard} onChange={onGuard} label={GUARD_LABEL} description={guardHelp(tb && tb.id !== app.toolbox?.id ? { mode: null } : app.toolbox)} />}
@@ -376,7 +378,7 @@ function AppCard({
       {other && busyLabel && <p className="text-[12.5px] text-soft">{waitFor(busyLabel)}</p>}
       <div className="mt-auto flex flex-wrap gap-2 pt-1">
         <Button size="sm" variant="primary" icon="plug" loading={busy === app.id} disabled={!ok || other} onClick={onConnect}>
-          {connectLabel(app.label, app.connected)}
+          {connectLabel(app.label, app.connected, !!app.outdated)}
         </Button>
         {app.connected && app.undoable && (
           <Button size="sm" variant="ghost" icon="refresh" loading={undoing} disabled={!!busy} onClick={onUndo}>

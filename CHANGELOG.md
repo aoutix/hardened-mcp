@@ -7,7 +7,34 @@ Versions follow [semver](https://semver.org/), with the pre-1.0 caveat that a
 `0.x` minor bump may change behaviour where a security finding requires it —
 each one is listed under **Changed** with what to do about it.
 
-## [0.2.3] - unreleased
+## [0.2.4] - unreleased
+
+### Added
+
+- **Update a connected app to the current toolbox in one click.** When an AI
+  app you connected runs an older copy of your toolbox (an earlier version,
+  or a copy in a project folder), its card on Connections says so and offers
+  **Update**. One click changes only that app's toolbox entry; its other
+  servers and settings, and its Undo, stay as they are. It only ever moves an
+  app forward to a published copy: never to a project folder, never to an
+  earlier version. Activity records it as "Updated Claude Desktop to use
+  toolbox 0.2.4".
+- For people embedding the gateway: `serveHttp` takes `routes` (extra
+  exact-path pages) and `authenticate` (a caller check consulted for `/mcp`
+  first), the plug-in point for the coming sign-in for claude.ai and ChatGPT
+  connectors. Without them the gateway behaves as before. A caller check can
+  never have its token passed to an upstream, name a non-normalised tenant,
+  or get an `hmcp:admin` token into `/mcp`.
+
+### Changed
+
+- A response that fails after it has started is cut off rather than left
+  waiting.
+
+**What to do:** after upgrading, open the console (`npx hardened-mcp`) and
+look at Connections: any app still on an older toolbox shows **Update**.
+
+## [0.2.3] - 2026-11-30
 
 ### Added
 

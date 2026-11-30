@@ -110,6 +110,12 @@ export interface ApiOptions {
    * hint. Advice only. Unset: `pgrep`; a test always sets it.
    */
   readonly appRunning?: (app: AppChoice) => Promise<boolean | null>;
+  /**
+   * What a connected app is told to start, before `serve -c <config>`. Unset:
+   * this build's own. A test runs from a checkout, which an app is never
+   * moved to, so it sets a published copy here.
+   */
+  readonly appLaunch?: { readonly command: string; readonly args: readonly string[] };
 }
 
 /* ------------------------------------------------------------------ helpers */

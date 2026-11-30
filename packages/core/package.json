@@ -1,6 +1,6 @@
 {
   "name": "hmcp-core",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "description": "Policy schema, decision engine, approvals, standing grants, egress guard and hash-chained audit log for hardened-mcp.",
   "license": "SEE LICENSE IN LICENSE",
   "author": "Aditya Das",

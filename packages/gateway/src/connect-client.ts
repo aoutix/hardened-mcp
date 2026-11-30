@@ -8,8 +8,8 @@
  * -- nothing replaced, nothing generated -- so Undo removes the entry and
  * never touches the gateway's files, which the console made and still owns.
  */
-import { existsSync, realpathSync } from "node:fs";
-import { delimiter, dirname, join, resolve, sep } from "node:path";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { basename, delimiter, dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { AdoptionPlan } from "./adopt-plan.js";
 import { emitClientEntry } from "./adopt-emit.js";
@@ -45,6 +45,25 @@ export interface ConnectClientOptions {
   platform?: string;
   /** The node to find a stable path for. Default `process.execPath`; overridable for tests. */
   execPath?: string;
+  /**
+   * What the app is told to run before `serve -c <config>`. Default: this
+   * build's own (`launchCommand`); overridable so tests don't depend on where
+   * they run from.
+   */
+  launch?: Launch;
+  /**
+   * When the app already runs this toolbox, through an entry of ours that
+   * starts another copy of it (an older pinned version, or a project
+   * folder), point that entry at this copy. Default false: only a caller
+   * that means to update an existing connection asks for it.
+   */
+  refresh?: boolean;
+}
+
+/** A command and the arguments before `serve`. */
+export interface Launch {
+  command: string;
+  args: string[];
 }
 
 export interface ConnectClientResult {
@@ -55,6 +74,14 @@ export interface ConnectClientResult {
   alreadyConnected: boolean;
   /** Plain words: "Restart Claude Desktop once so it picks this up." */
   restartHint: string;
+  /**
+   * Already connected, and its entry now starts this copy of the toolbox
+   * instead of the one it started before: short descriptions of each
+   * ("toolbox 0.2.3", "toolbox 0.2.4"). Null when nothing was changed.
+   */
+  refreshed: { from: string; to: string } | null;
+  /** Already connected through an entry that runs something else, so it was left as it is: plain words saying so. */
+  leftAsIs: string | null;
 }
 
 /** A refusal with nothing written, in words a person can act on. */
@@ -84,10 +111,47 @@ export async function connectClient(options: ConnectClientOptions): Promise<Conn
     .filter(Boolean)
     .join(" ");
 
-  // Already pointing at this gateway, under whatever name: nothing to do.
-  const existing = Object.entries(file.servers).find(([, entry]) => pointsAt(entry, gatewayConfig, target));
+  const node = stableNodePath({ execPath: options.execPath ?? process.execPath, pathDirs: options.pathDirs ?? [], platform });
+  const launch = options.launch ?? launchCommand(platform, node);
+
+  // Already pointing at this gateway, under whatever name: nothing to add.
+  const recorded = recordedEntry(target, file.servers, gatewayConfig);
+  const existing: [string, unknown] | undefined = recorded
+    ? [recorded, file.servers[recorded]]
+    : Object.entries(file.servers).find(([, entry]) => pointsAt(entry, gatewayConfig, target));
   if (existing) {
-    return { configPath: target.path, entryName: existing[0], backupPath: backupPath(target), alreadyConnected: true, restartHint };
+    const [name, entry] = existing;
+    const same = { configPath: target.path, entryName: name, backupPath: backupPath(target), alreadyConnected: true, restartHint, refreshed: null };
+    if (options.refresh !== true) return { ...same, leftAsIs: null };
+    const running = launchOf(entry);
+    if (!running) return { ...same, leftAsIs: `"${name}" in ${target.client}'s settings starts your toolbox in its own way, so it was left as it is.` };
+    if (!isOlder(running, launch)) return { ...same, leftAsIs: null };
+    /*
+     * Only a connection this console made is changed: the undo record names
+     * this very entry and generated nothing. Anything else (an adoption, an
+     * entry added by hand, a second entry beside ours) is someone else's.
+     */
+    if (recorded !== name || (options.entryName !== undefined && options.entryName !== name)) {
+      return { ...same, leftAsIs: `"${name}" in ${target.client}'s settings wasn't added by this console, so it was left as it is.` };
+    }
+    const from = describeLaunch(running);
+    const to = describeLaunch(launch);
+    const editProblem = clientEditProblem(file);
+    if (editProblem) return { ...same, leftAsIs: `${target.client} still starts ${from}, not ${to}: ${editProblem}` };
+    /*
+     * An upgrade, or a move from a project folder to the published package:
+     * the entry still starts the old copy. Only its command and the arguments
+     * before `serve` are changed, and the folders connect would put on PATH
+     * are put first; every other setting of the entry, and every other entry,
+     * stays. The undo record is not touched, so Undo still takes the entry
+     * away by name and puts the file back as it was before the first connection.
+     */
+    const old = entry as Record<string, unknown>;
+    const env: Record<string, unknown> = { ...(isRecord(old["env"]) ? old["env"] : {}) };
+    env["PATH"] = mergedPath(pathWith(options.pathDirs ?? [], node, platform), env["PATH"], platform);
+    const updated = { ...old, command: launch.command, args: [...launch.args, ...running.tail], env };
+    writeClientConfig(file, { ...file.servers, [name]: updated });
+    return { ...same, refreshed: { from, to }, leftAsIs: null };
   }
 
   /*
@@ -109,8 +173,6 @@ export async function connectClient(options: ConnectClientOptions): Promise<Conn
   if (editProblem) throw new ConnectClientError(editProblem);
 
   const entryName = freeName(options.entryName ?? DEFAULT_ENTRY, file.servers, target);
-  const node = stableNodePath({ execPath: options.execPath ?? process.execPath, pathDirs: options.pathDirs ?? [], platform });
-  const launch = launchCommand(platform, node);
   const empty: AdoptionPlan = {
     upstreams: [],
     skipped: [],
@@ -156,7 +218,209 @@ export async function connectClient(options: ConnectClientOptions): Promise<Conn
     ...(options.registryId ? { registry_id: options.registryId } : {})
   });
 
-  return { configPath: target.path, entryName, backupPath: backupPath(target), alreadyConnected: false, restartHint };
+  return { configPath: target.path, entryName, backupPath: backupPath(target), alreadyConnected: false, restartHint, refreshed: null, leftAsIs: null };
+}
+
+/**
+ * Whether an app's entry for this toolbox starts an older copy of it, said
+ * as short descriptions ("toolbox 0.2.3", "toolbox 0.2.4"), or null when it
+ * starts this one, isn't ours, or can't be read. Reads only; for the page to
+ * say so before the click.
+ */
+export function outdatedLaunch(options: {
+  scope: ClientScope;
+  cwd: string;
+  home: string;
+  gatewayConfigPath: string;
+  /** The entry to look at; default the first that points at this toolbox. */
+  entryName?: string;
+  pathDirs?: string[];
+  platform?: string;
+  execPath?: string;
+  launch?: Launch;
+}): { runs: string; current: string } | null {
+  try {
+    const platform = options.platform ?? process.platform;
+    const scopeOptions = { cwd: options.cwd, home: options.home, platform };
+    const target = scopeTargets(scopeOptions).find((t) => t.scope === options.scope);
+    if (!target) return null;
+    const gatewayConfig = resolve(options.gatewayConfigPath);
+    const servers = readClientConfig(target.scope, scopeOptions).servers;
+    const entry =
+      options.entryName !== undefined
+        ? Object.hasOwn(servers, options.entryName)
+          ? servers[options.entryName]
+          : undefined
+        : Object.values(servers).find((e) => pointsAt(e, gatewayConfig, target));
+    if (entry === undefined || !pointsAt(entry, gatewayConfig, target)) return null;
+    // Only what a refresh would change: a connection this console made, under the name its undo record gives.
+    const name = Object.keys(servers).find((k) => servers[k] === entry);
+    if (name === undefined || recordedEntry(target, servers, gatewayConfig) !== name) return null;
+    const running = launchOf(entry);
+    if (!running) return null;
+    const node = stableNodePath({ execPath: options.execPath ?? process.execPath, pathDirs: options.pathDirs ?? [], platform });
+    const launch = options.launch ?? launchCommand(platform, node);
+    return isOlder(running, launch) ? { runs: describeLaunch(running), current: describeLaunch(launch) } : null;
+  } catch {
+    return null;
+  }
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** `.../gateway/dist/cli.js` or `.../hmcp-gateway/dist/cli.js`, as a checkout or an installed package has it. */
+const OWN_CLI = /(?:^|[\\/])(?:hmcp-)?gateway[\\/]dist[\\/]cli\.js$/;
+/** A pinned version, and only a version: `file:`, `git:` and address specs are not ours. */
+const PINNED = /^hmcp-gateway@(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/;
+
+/**
+ * What an entry of ours starts, split at `serve` (or at `-c`, for an entry
+ * written without it): the command, the arguments before, and the rest,
+ * which is kept as it is. Null when the entry is not one of the two forms
+ * the console and `adopt` write -- `<node> <...>/gateway/dist/cli.js` or
+ * `npx -y hmcp-gateway@<version>` -- which means a person changed it.
+ */
+function launchOf(entry: unknown): (Launch & { tail: string[] }) | null {
+  if (!isRecord(entry) || entry["url"] !== undefined) return null;
+  const { command, args } = entry;
+  if (typeof command !== "string" || !Array.isArray(args) || !args.every((a) => typeof a === "string")) return null;
+  const words = args as string[];
+  const serveAt = words.indexOf("serve");
+  const split = serveAt >= 0 ? serveAt : words.indexOf("-c");
+  if (split < 0) return null;
+  const before = words.slice(0, split);
+  const tail = words.slice(split);
+  const name = basename(command.replace(/\\/g, "/"));
+  const node = /^node(\.exe)?$/i.test(name) && before.length === 1 && OWN_CLI.test(before[0]!);
+  const npx = /^npx(\.cmd)?$/i.test(name) && before.length === 2 && before[0] === "-y" && PINNED.test(before[1]!);
+  return node || npx ? { command, args: before, tail } : null;
+}
+
+/**
+ * The entry this console's own connection made: the one its undo record
+ * names, when that record is for this app, generated nothing (an adoption
+ * did), and the entry still points at this toolbox.
+ */
+function recordedEntry(target: ScopeTarget, servers: Record<string, unknown>, gatewayConfig: string): string | undefined {
+  let record;
+  try {
+    record = readBackup(target);
+  } catch {
+    return undefined;
+  }
+  if (!record || record.scope !== target.scope || record.generated.length > 0) return undefined;
+  const name = record.gateway_entry_name;
+  return Object.hasOwn(servers, name) && pointsAt(servers[name], gatewayConfig, target) ? name : undefined;
+}
+
+const pathParts = (p: string) => p.split(/[\\/]/);
+
+/** Whether a file sits inside a git checkout or worktree (a `.git` folder or file in a folder above it). */
+function inGitCheckout(path: string): boolean {
+  // Only the folder that holds the outermost node_modules -- the project an
+  // install belongs to -- is asked. A global install's own folder is never a
+  // checkout, even where a folder above it is (Homebrew's prefix, ~/.nvm, a
+  // home folder kept in git), and those installs stay published copies.
+  const parts = resolve(path).split(/[\\/]/);
+  const at = parts.indexOf("node_modules");
+  if (at <= 0) return false;
+  return existsSync(join(parts.slice(0, at).join("/") || "/", ".git"));
+}
+
+/** The version of a published copy -- a pinned npx version, or an installed package outside any checkout -- else null. */
+function publishedVersion(launch: Launch): string | null {
+  const name = basename(launch.command.replace(/\\/g, "/"));
+  if (/^npx(\.cmd)?$/i.test(name)) {
+    return launch.args.length === 2 && launch.args[0] === "-y" ? (PINNED.exec(launch.args[1]!)?.[1] ?? null) : null;
+  }
+  const cli = launch.args.length === 1 ? launch.args[0]! : "";
+  if (!/^node(\.exe)?$/i.test(name) || !OWN_CLI.test(cli) || !pathParts(cli).includes("node_modules") || inGitCheckout(cli)) return null;
+  return installedVersion(cli);
+}
+
+/**
+ * Whether an entry starts an older copy than `now`, and so may be moved to
+ * it: only ever to a published copy, from a copy in a project folder or a
+ * lower version. Never to a checkout, never down, and never between two
+ * spellings of the same version.
+ */
+function isOlder(running: Launch, now: Launch): boolean {
+  const current = publishedVersion(now);
+  if (current === null) return false;
+  const pinned = running.args.length === 2 ? PINNED.exec(running.args[1]!)?.[1] : undefined;
+  if (pinned !== undefined) return compareVersions(pinned, current) < 0;
+  const cli = running.args[0]!;
+  if (!pathParts(cli).includes("node_modules")) return true;
+  const installed = installedVersion(cli);
+  return installed !== null && compareVersions(installed, current) < 0;
+}
+
+/** Semver order: numbers first, then a pre-release before its release. */
+export function compareVersions(a: string, b: string): number {
+  const split = (v: string) => {
+    const [core, pre] = [v.split("-")[0]!, v.includes("-") ? v.slice(v.indexOf("-") + 1) : null];
+    return { nums: core.split(".").map(Number), pre };
+  };
+  const x = split(a);
+  const y = split(b);
+  for (let i = 0; i < 3; i++) if (x.nums[i] !== y.nums[i]) return (x.nums[i] ?? 0) - (y.nums[i] ?? 0);
+  if (x.pre === y.pre) return 0;
+  if (x.pre === null) return 1;
+  if (y.pre === null) return -1;
+  const xs = x.pre.split(".");
+  const ys = y.pre.split(".");
+  for (let i = 0; i < Math.max(xs.length, ys.length); i++) {
+    const p = xs[i];
+    const q = ys[i];
+    if (p === undefined) return -1;
+    if (q === undefined) return 1;
+    if (p === q) continue;
+    const pn = /^\d+$/.test(p);
+    const qn = /^\d+$/.test(q);
+    if (pn && qn) return Number(p) - Number(q);
+    if (pn !== qn) return pn ? -1 : 1;
+    return p < q ? -1 : 1;
+  }
+  return 0;
+}
+
+/** PATH for a refreshed entry: the folders connect puts there first, then the ones it had, each once. */
+function mergedPath(wanted: string, had: unknown, platform: string): string {
+  const separator = platform === "win32" ? ";" : ":";
+  const dirs = [...wanted.split(separator), ...(typeof had === "string" ? had.split(separator) : [])].filter((d) => d.length > 0);
+  return [...new Set(dirs)].join(separator);
+}
+
+/**
+ * A launch in a few words a person can read: "toolbox 0.2.4" for a version,
+ * "a copy in the project folder "x"" for a checkout. Never a path: a folder's
+ * name at most.
+ */
+export function describeLaunch(launch: Launch): string {
+  for (const word of launch.args) {
+    const pinned = PINNED.exec(word);
+    if (pinned) return `toolbox ${pinned[1]}`;
+  }
+  const cli = launch.args.find((w) => OWN_CLI.test(w));
+  if (cli === undefined) return "another copy of the toolbox";
+  const parts = pathParts(cli);
+  if (parts.includes("node_modules")) {
+    const version = installedVersion(cli);
+    return version ? `toolbox ${version}` : "an installed copy of the toolbox";
+  }
+  // `<folder>/packages/gateway/dist/cli.js`: the checkout's own folder, by name.
+  const folder = parts.length >= 5 && parts[parts.length - 4] === "packages" ? parts[parts.length - 5] : "";
+  return folder ? `a copy in the project folder "${folder}"` : "a copy in a project folder";
+}
+
+/** The version in the package.json beside an installed `dist/cli.js`, when it is the gateway's own and a plain version. */
+function installedVersion(cli: string): string | null {
+  try {
+    const pkg = JSON.parse(readFileSync(join(dirname(dirname(cli)), "package.json"), "utf8")) as { name?: unknown; version?: unknown };
+    return pkg.name === "hmcp-gateway" && typeof pkg.version === "string" && PINNED.test(`hmcp-gateway@${pkg.version}`) ? pkg.version : null;
+  } catch {
+    return null;
+  }
 }
 
 /**

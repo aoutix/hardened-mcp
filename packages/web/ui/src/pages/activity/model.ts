@@ -160,6 +160,7 @@ const EVENTS: Record<string, { title: string; icon: IconName }> = {
   "relay.prompt": { title: "Prompt template fetched", icon: "file" },
   "connect.apply": { title: "AI app connected", icon: "plug" },
   "connect.attach": { title: "AI app connected", icon: "plug" },
+  "connect.refresh": { title: "AI app updated to use your current toolbox", icon: "plug" },
   "connect.revert": { title: "AI app connection undone", icon: "plug" },
   "connect.import": { title: "Servers brought in from an AI app", icon: "plug" },
   "connect.import.undo": { title: "Servers given back to an AI app", icon: "plug" },
@@ -299,6 +300,10 @@ export function eventOf(
       return { ...known, title: `Connected ${app}${toolbox ? ` to ${toolbox}` : ""}` };
     }
     if (r.rule_id === "connect.revert" && app) return { ...known, title: `Undid the connection to ${app}` };
+    if (r.rule_id === "connect.refresh" && app) {
+      const to = typeof args["to"] === "string" && args["to"] ? (args["to"] as string) : null;
+      return { ...known, title: to ? `Updated ${app} to use ${to}` : `Updated ${app} to use your current toolbox` };
+    }
     if (r.rule_id === "connect.app" && app) {
       // Records from before `connected_here` say neither, so neither is claimed.
       if (args["connected_here"] === true) return { ...known, title: `Connected ${app} in one click` };

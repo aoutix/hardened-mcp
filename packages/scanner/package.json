@@ -1,6 +1,6 @@
 {
   "name": "hmcp-scanner",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "description": "The nine hardened-mcp scanner rules, with SARIF and markdown reporters.",
   "license": "SEE LICENSE IN LICENSE",
   "author": "Aditya Das",
@@ -37,6 +37,6 @@
     "node": ">=22.19.0"
   },
   "dependencies": {
-    "hmcp-core": "0.2.3"
+    "hmcp-core": "0.2.4"
   }
 }

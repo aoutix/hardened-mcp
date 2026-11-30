@@ -541,6 +541,10 @@ export interface AttachResponse {
   entryName: string;
   backupPath: string;
   alreadyConnected: boolean;
+  /** It was connected, and now starts this copy of the toolbox instead of an older one. */
+  refreshed?: { from: string; to: string } | null;
+  /** It was connected through an entry that starts something else, so that was left as it is. */
+  leftAsIs?: string | null;
   restartHint: string;
 }
 

@@ -302,7 +302,8 @@ export function clientCommand(options: Pick<AdoptCommandOptions, "local" | "pinV
 function isOurGateway(name: string, server: ClaudeServer, entryName: string): boolean {
   if (name === entryName) return true;
   if (isRemote(server)) return false;
-  return [server.command, ...server.args].some((w) => w.includes("hmcp-gateway") || w.endsWith("gateway/dist/cli.js"));
+  // Either slash: a Windows path names the same file with backslashes.
+  return [server.command, ...server.args].some((w) => w.includes("hmcp-gateway") || /gateway[\\/]dist[\\/]cli\.js$/.test(w));
 }
 
 /** The `-c` path an existing gateway entry was pointed at. */

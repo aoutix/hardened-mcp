@@ -6,6 +6,7 @@ import { onboardingApi } from "../add/client";
 import { Path } from "./shared";
 import { ImportServers, ImportServersButton } from "./ImportServers";
 import { UndoConnection } from "./UndoConnection";
+import { refreshedLine } from "./connect-app-words";
 import { APP_DOWNLOADS, appLabel, attachLine, canAttach, connectedLine, connectionOf, errorText, labelWithFolder, plain, runningDirectly, sentence } from "./words";
 
 /**
@@ -80,11 +81,13 @@ export function AttachApp({ gatewayId, onDone, compact, scope }: AttachAppProps)
         <div ref={result} tabIndex={-1} role="status" className="flex flex-col gap-3 rounded-[18px] bg-ok-tint p-5 outline-none focus-visible:outline-2 focus-visible:outline-[var(--focus)]">
           <p className="flex items-center gap-2.5 text-[17px] font-medium">
             <Icon name="check" size={20} className="text-ok" strokeWidth={2.2} />
-            {done.alreadyConnected ? `${done.appLabel} was already connected` : `Restart ${done.appLabel} once`}
+            {done.refreshed ? `Updated ${done.appLabel}` : done.alreadyConnected ? `${done.appLabel} was already connected` : `Restart ${done.appLabel} once`}
           </p>
           <p className="text-[14px] text-muted">
-            {done.alreadyConnected
-              ? `Nothing needed changing.${ownServers > 0 ? " Its own servers still run directly; bring them in below." : ""}`
+            {done.refreshed
+              ? refreshedLine(done.appLabel, done.refreshed)
+              : done.alreadyConnected
+              ? `${done.leftAsIs ? `${sentence(plain(done.leftAsIs))} ` : ""}Nothing needed changing.${ownServers > 0 ? " Its own servers still run directly; bring them in below." : ""}`
               : `${done.appLabel} reads its list of servers when it opens, so it needs one restart to find your toolbox. After that, servers you add show up by themselves.`}
           </p>
           {done.restartHint && <p className="text-[14px] font-medium">{sentence(plain(done.restartHint))}</p>}

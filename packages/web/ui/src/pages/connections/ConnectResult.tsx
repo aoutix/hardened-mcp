@@ -19,6 +19,7 @@ import {
   needsServerBody,
   needsServerTitle,
   otherAppsLine,
+  refreshedLine,
   removedLine,
   resultTitle,
   stepsLeftTitle,
@@ -226,6 +227,7 @@ function Connected({
           <Icon name="check" size={20} className="text-ok" strokeWidth={2.2} />
           {resultTitle(r, app.label)}
         </p>
+        {r.refreshed && <p className="text-[14px] font-medium">{refreshedLine(app.label, r.refreshed)}</p>}
         <p className="text-[14px] font-medium">→ {sentence(plain(r.restartHint))}</p>
       </div>
 

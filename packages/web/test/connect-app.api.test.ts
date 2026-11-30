@@ -69,6 +69,8 @@ beforeEach(async () => {
 
   const routes = buildRoutes({
     registryPath,
+    // A published copy, as an installed console would write (a test runs from a checkout, which an app is never moved to).
+    appLaunch: { command: "/opt/tools/bin/npx", args: ["-y", "hmcp-gateway@0.2.4"] },
     home,
     // A path the guard installer accepts; the hook is only written, never run, here.
     guardCliPath: "/opt/hmcp/gateway/dist/cli.js",
@@ -388,6 +390,92 @@ describe("one click: again, and with a second app", () => {
     expect(readFileSync(policyPath, "utf8")).toBe(policyBefore);
     expect(Object.keys(JSON.parse(readFileSync(pathOf("cursor-user"), "utf8")).mcpServers).sort()).toEqual(["hmcp", "local"]);
   }, 60_000);
+});
+
+describe("one click: an app that starts an older copy of the toolbox", () => {
+  it("says so before the click, the click updates only its entry, and Undo still gives the app back as it was", async () => {
+    const original = writeApp("claude-desktop", { otherSetting: true, mcpServers: { notes: notes("notes") } });
+    const first = await connect("claude-desktop");
+    expect(first.status).toBe(200);
+    const configPath = gateways()[0]!.config_path;
+    const auditPath = (await api("/api/v1/servers")).json.find((s: any) => s.id === first.json.toolbox.id).auditPath;
+    const card = async () => (await api(`/api/v1/connect/apps?projectDir=${encodeURIComponent(project)}`)).json.apps.find((a: any) => a.id === "claude-desktop");
+    expect(await card()).toMatchObject({ connected: true, outdated: null });
+
+    // As an older release would have left it: the same entry, pinned to another version.
+    const connected = JSON.parse(readFileSync(pathOf("claude-desktop"), "utf8"));
+    const older = structuredClone(connected);
+    older.mcpServers.hmcp.command = "npx";
+    older.mcpServers.hmcp.args = ["-y", "hmcp-gateway@0.0.1", "serve", "-c", configPath];
+    const olderText = `${JSON.stringify(older, null, 2)}\n`;
+    writeFileSync(pathOf("claude-desktop"), olderText);
+
+    /* before the click: said, and nothing written */
+    const outdated = (await card()).outdated;
+    expect(outdated).toEqual({ runs: "toolbox 0.0.1", current: "toolbox 0.2.4" });
+    expect(readFileSync(pathOf("claude-desktop"), "utf8")).toBe(olderText);
+
+    /* the click: only the entry's command and arguments before `serve` change */
+    const again = await connect("claude-desktop");
+    expect(again.status).toBe(200);
+    expect(again.json).toMatchObject({ status: "connected", alreadyConnected: true, refreshed: { from: "toolbox 0.0.1", to: outdated.current } });
+    const now = JSON.parse(readFileSync(pathOf("claude-desktop"), "utf8"));
+    expect(now.mcpServers.hmcp.command).toBe(connected.mcpServers.hmcp.command);
+    expect(now.mcpServers.hmcp.args).toEqual(connected.mcpServers.hmcp.args);
+    expect({ ...now, mcpServers: { ...now.mcpServers, hmcp: null } }).toEqual({ ...older, mcpServers: { ...older.mcpServers, hmcp: null } });
+    expect(ruleIds(auditPath)).toContain("connect.refresh");
+    expect(await card()).toMatchObject({ connected: true, outdated: null });
+
+    /* Undo: the app as it was before the first click */
+    const back = await undo("claude-desktop");
+    expect(back.status).toBe(200);
+    expect(back.json).toMatchObject({ disconnected: true });
+    expect(JSON.parse(readFileSync(pathOf("claude-desktop"), "utf8"))).toEqual(JSON.parse(original));
+  }, 90_000);
+
+  it("doesn't repeat, on every click, that an entry a person changed was left as it is", async () => {
+    writeApp("claude-desktop", { mcpServers: { notes: notes("notes") } });
+    expect((await connect("claude-desktop")).status).toBe(200);
+    const configPath = gateways()[0]!.config_path;
+    const raw = JSON.parse(readFileSync(pathOf("claude-desktop"), "utf8"));
+    raw.mcpServers.hmcp.command = "/usr/bin/env";
+    raw.mcpServers.hmcp.args = ["my-wrapper", "serve", "-c", configPath];
+    const mine = `${JSON.stringify(raw, null, 2)}\n`;
+    writeFileSync(pathOf("claude-desktop"), mine);
+    const listed = await api(`/api/v1/connect/apps?projectDir=${encodeURIComponent(project)}`);
+    expect(listed.json.apps.find((a: any) => a.id === "claude-desktop").outdated).toBeNull();
+    const again = await connect("claude-desktop");
+    expect(again.status).toBe(200);
+    expect(again.json.refreshed).toBeNull();
+    expect(again.json.warning ?? "").not.toMatch(/left as it is/);
+    expect(readFileSync(pathOf("claude-desktop"), "utf8")).toBe(mine);
+  }, 90_000);
+
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "an update that can't be written is a warning, and the click still goes through",
+    async () => {
+      writeApp("claude-desktop", { mcpServers: { notes: notes("notes") } });
+      expect((await connect("claude-desktop")).status).toBe(200);
+      const configPath = gateways()[0]!.config_path;
+      const raw = JSON.parse(readFileSync(pathOf("claude-desktop"), "utf8"));
+      raw.mcpServers.hmcp.command = "npx";
+      raw.mcpServers.hmcp.args = ["-y", "hmcp-gateway@0.0.1", "serve", "-c", configPath];
+      const olderText = `${JSON.stringify(raw, null, 2)}\n`;
+      writeFileSync(pathOf("claude-desktop"), olderText);
+      // The app's folder can't be written: the update fails part-way through writing.
+      chmodSync(dirname(pathOf("claude-desktop")), 0o555);
+      try {
+        const again = await connect("claude-desktop");
+        expect(again.status).toBe(200);
+        expect(again.json).toMatchObject({ status: "connected", alreadyConnected: true, refreshed: null });
+        expect(again.json.warning).toMatch(/Claude Desktop still starts the copy of your toolbox it started before, because updating it failed/);
+        expect(readFileSync(pathOf("claude-desktop"), "utf8")).toBe(olderText);
+      } finally {
+        chmodSync(dirname(pathOf("claude-desktop")), 0o755);
+      }
+    },
+    90_000
+  );
 });
 
 describe("one click: Claude Code", () => {

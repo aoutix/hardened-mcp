@@ -10,6 +10,7 @@ import {
   applyExposureChange,
   bearerToken,
   constantTimeEquals,
+  normalizeTenantKey,
   parseExposureChange,
   readBody,
   tokenActor,
@@ -78,6 +79,100 @@ export interface ServeHttpOptions {
   readonly maxSessions?: number;
   /** Where this server writes its own log lines. Defaults to stderr. */
   readonly log?: (line: string) => void;
+  /**
+   * Further routes this listener serves beside `/mcp` and `/admin/v1`.
+   *
+   * Consulted after the security headers and the Host check, for an exact
+   * path match only. They are not authenticated here: each one is public
+   * unless its handler checks the caller itself. Paths may not collide with
+   * `/mcp`, `/admin/v1` or each other; that is refused at startup.
+   */
+  readonly routes?: readonly ExtraRoute[];
+  /**
+   * A way to authenticate callers of `/mcp`, consulted before the verified
+   * tenant token and the static bearer token. Absent, `/mcp` authenticates
+   * exactly as it otherwise would.
+   */
+  readonly authenticate?: CallerAuthenticator;
+}
+
+/** One extra route on the gateway's listener. */
+export interface ExtraRoute {
+  /** The exact path served, such as `/.well-known/oauth-protected-resource`. */
+  readonly path: string;
+  /**
+   * Skip the `Origin` refusal for this route. A browser posting a consent
+   * form sends `Origin`, so such a page cannot be served without this. A
+   * route that sets it must check the origin itself. Defaults to false.
+   */
+  readonly originExempt?: boolean;
+  /** Answer the request and return true, or return false for a 404. */
+  handle(req: IncomingMessage, res: ServerResponse, url: URL): boolean | Promise<boolean>;
+}
+
+/** What a {@link CallerAuthenticator} decided about one request to `/mcp`. */
+export type CallerAuthentication =
+  /**
+   * Verified. `extra` must name the tenant and the actor: they reach tool
+   * handlers as `extra.authInfo`, own the session, and go into the audit log.
+   * The tenant must already be in the form `normalizeTenantKey` returns; the
+   * actor has control characters flattened. `token` is never passed through
+   * to an upstream: it was issued for this gateway, not for them.
+   */
+  | { readonly kind: "authenticated"; readonly auth: AuthInfo & { readonly extra: GatewayAuthExtra } }
+  /** Refused, with this status, body message and optional `WWW-Authenticate` header. */
+  | {
+      readonly kind: "refused";
+      readonly status: 400 | 401 | 403;
+      readonly message: string;
+      readonly wwwAuthenticate?: string;
+      /** The `error.code` in the JSON body. Defaults to one derived from the status. */
+      readonly code?: string;
+    }
+  /**
+   * Not a credential this authenticator recognises: authenticate as if it were
+   * absent. With no verifier and no static token behind it, that is a bare 401
+   * with no `resource_metadata`, a backstop only: an authenticator that wants
+   * clients to discover how to sign in answers a missing or unknown token
+   * itself, as `refused` 401 with a `wwwAuthenticate` naming its metadata.
+   */
+  | { readonly kind: "not-mine" };
+
+export type CallerAuthenticator = (req: IncomingMessage, url: URL) => Promise<CallerAuthentication>;
+
+const REFUSAL_CODES: Readonly<Record<number, string>> = { 400: "bad-request", 401: "unauthorized", 403: "forbidden" };
+
+/**
+ * A scope refused at `/mcp` for any caller an authenticator vouches for,
+ * whether or not the policy has an `admin` block. A token minted by this
+ * gateway's own sign-in with this scope is for administering it, never for
+ * an agent, and that must not depend on the policy remembering to say so.
+ */
+export const RESERVED_ADMIN_SCOPE = "hmcp:admin";
+
+/** The longest actor kept from an authenticator, matching `tokenActor`. */
+const MAX_ACTOR = 128;
+
+/**
+ * An authenticator's actor as the audit log may hold it: control characters
+ * and runs of whitespace flattened to one space, trimmed and capped, as
+ * `tokenActor` does for a token subject. Undefined when nothing is left.
+ * This also keeps `\u0000`, the session-owner separator, out of it.
+ */
+function flatActor(raw: string): string | undefined {
+  // eslint-disable-next-line no-control-regex
+  const flat = raw.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim();
+  if (flat.length === 0) return undefined;
+  return flat.length > MAX_ACTOR ? `${flat.slice(0, MAX_ACTOR - 1)}…` : flat;
+}
+
+/** True when the tenant is exactly what `normalizeTenantKey` makes of it. */
+function isNormalTenant(tenant: string): boolean {
+  try {
+    return normalizeTenantKey(tenant) === tenant;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -179,6 +274,45 @@ function hostName(raw: string | undefined): string | undefined {
   return colon === -1 ? value : value.slice(0, colon);
 }
 
+/** True for `/mcp`, `/admin/v1` and anything beneath either: paths this file owns. */
+function isReservedPath(path: string): boolean {
+  return ["/mcp", "/admin/v1"].some((p) => path === p || path.startsWith(`${p}/`));
+}
+
+/**
+ * The extra routes by path, or a refusal to start.
+ *
+ * A route that shadowed `/mcp` or `/admin/v1` would bypass the
+ * authentication in front of them, and two routes on one path would leave
+ * which one answers to the order of a list. Both are configuration mistakes
+ * a request should never be the first to discover.
+ */
+function extraRoutes(list: readonly ExtraRoute[]): Map<string, ExtraRoute> {
+  const byPath = new Map<string, ExtraRoute>();
+  for (const route of list) {
+    const path = route.path;
+    let normalised: string | undefined;
+    try {
+      normalised = new URL(path, "http://gateway.invalid").pathname;
+    } catch {
+      normalised = undefined;
+    }
+    // A path a request's URL could never equal would be a route that silently never answers.
+    if (!path.startsWith("/") || path.startsWith("//") || normalised !== path) {
+      throw new Error(
+        `extra route ${JSON.stringify(path)} is not a plain absolute path; give it as a request's URL path ` +
+          `would arrive, such as "/oauth/token"`
+      );
+    }
+    if (isReservedPath(path)) {
+      throw new Error(`extra route ${JSON.stringify(path)} collides with the gateway's own /mcp or /admin/v1 routes`);
+    }
+    if (byPath.has(path)) throw new Error(`two extra routes are registered for ${JSON.stringify(path)}`);
+    byPath.set(path, route);
+  }
+  return byPath;
+}
+
 export async function serveHttp(gateway: Gateway, options: ServeHttpOptions): Promise<ServingHttp> {
   const host = options.host ?? "127.0.0.1";
   const log = options.log ?? ((line: string) => void process.stderr.write(`${line}\n`));
@@ -243,6 +377,8 @@ export async function serveHttp(gateway: Gateway, options: ServeHttpOptions): Pr
         `or bind to 127.0.0.1.`
     );
   }
+  const routes = extraRoutes(options.routes ?? []);
+  const authenticate = options.authenticate;
   const allowedOrigins = new Set(options.allowedOrigins ?? []);
   const maxSessions = options.maxSessions ?? DEFAULT_MAX_SESSIONS;
   const idleMs = options.sessionIdleMs ?? DEFAULT_IDLE_MS;
@@ -413,10 +549,49 @@ export async function serveHttp(gateway: Gateway, options: ServeHttpOptions): Pr
     send(res, 404, "not-found", "no such admin route");
   }
 
+  /**
+   * The extra route this request is for, if any. Only consulted to decide the
+   * Origin exemption, before the URL is parsed for routing; a URL that does
+   * not parse matches no route, so it gets no exemption.
+   */
+  function routeFor(req: IncomingMessage, name: string): ExtraRoute | undefined {
+    if (routes.size === 0) return undefined;
+    try {
+      return routes.get(new URL(req.url ?? "/", `http://${name}`).pathname);
+    } catch {
+      return undefined;
+    }
+  }
+
+  /**
+   * Refuses a caller at `/mcp` whose scopes include the policy's admin scope,
+   * or, when `reserved` is set, {@link RESERVED_ADMIN_SCOPE}; says whether it
+   * did. See the verified-token branch below for why one token must not do
+   * both jobs.
+   */
+  function refusedAdminScope(res: ServerResponse, scopes: readonly string[], reserved: boolean): boolean {
+    const held = [admin?.scope, reserved ? RESERVED_ADMIN_SCOPE : undefined].find(
+      (scope) => scope !== undefined && scopes.includes(scope)
+    );
+    if (held === undefined) return false;
+    send(
+      res,
+      403,
+      "forbidden",
+      `this token carries the ${held} scope, which administers the gateway. An agent must ` +
+        `present a token without it; administration happens on /admin/v1, not here.`
+    );
+    return true;
+  }
+
   const http = createServer((req, res) => {
     void handle(req, res).catch((err) => {
       process.stderr.write(`[hmcp-gateway] ${(err as Error).stack ?? err}\n`);
       if (!res.headersSent) send(res, 500, "internal", "the gateway failed to handle this request");
+      // A response already under way cannot be turned into an error; cut it
+      // off rather than leave the client waiting on a half-sent reply. One
+      // already finished is left alone, as before.
+      else if (!res.writableEnded) res.destroy();
     });
   });
 
@@ -440,7 +615,7 @@ export async function serveHttp(gateway: Gateway, options: ServeHttpOptions): Pr
      * real name. Refused unless the operator allowed that page.
      */
     const origin = req.headers.origin;
-    if (origin !== undefined && !allowedOrigins.has(origin)) {
+    if (origin !== undefined && !allowedOrigins.has(origin) && !routeFor(req, name)?.originExempt) {
       send(
         res,
         403,
@@ -470,6 +645,18 @@ export async function serveHttp(gateway: Gateway, options: ServeHttpOptions): Pr
     const url = new URL(req.url ?? "/", `http://${name}`);
     const isAdminPath = admin !== undefined && url.pathname.startsWith("/admin/v1/");
     if (url.pathname !== "/mcp" && !isAdminPath) {
+      const route = routes.get(url.pathname);
+      if (route) {
+        try {
+          if (await route.handle(req, res, url)) return;
+        } catch (err) {
+          if (err instanceof HttpError) {
+            send(res, err.status, err.code, err.message);
+            return;
+          }
+          throw err;
+        }
+      }
       send(res, 404, "not-found", "the MCP endpoint is at /mcp");
       return;
     }
@@ -482,7 +669,58 @@ export async function serveHttp(gateway: Gateway, options: ServeHttpOptions): Pr
      * the session open.
      */
     let auth: AuthInfo | undefined;
-    if (verifier) {
+    // Set once the authenticator option has vouched for the caller, which
+    // then stands in for both checks below.
+    let authenticated = false;
+    if (authenticate && url.pathname === "/mcp") {
+      /*
+       * Everything wrong with an outcome below is a bug in the plug-in, not
+       * in the request, so it is thrown: the caller gets the generic 500 and
+       * the operator gets the reason in the log. The messages name no value
+       * the caller could have chosen.
+       */
+      const outcome = await authenticate(req, url);
+      switch (outcome.kind) {
+        case "refused": {
+          if (!Object.hasOwn(REFUSAL_CODES, outcome.status)) {
+            throw new Error("the gateway's authenticator refused a caller with a status other than 400, 401 or 403");
+          }
+          if (outcome.wwwAuthenticate !== undefined) res.setHeader("WWW-Authenticate", outcome.wwwAuthenticate);
+          send(res, outcome.status, outcome.code ?? REFUSAL_CODES[outcome.status]!, outcome.message);
+          return;
+        }
+        case "authenticated": {
+          const given = (outcome.auth.extra ?? {}) as Partial<GatewayAuthExtra>;
+          // Without both, the call would run under the process's own tenant
+          // and be recorded as `agent`.
+          if (typeof given.tenant !== "string" || typeof given.actor !== "string") {
+            throw new Error("the gateway's authenticator verified a caller without naming its tenant and actor");
+          }
+          // Not normalised here: a tenant spelled two ways would be two
+          // tenants' worth of rows, and only the plug-in knows which it meant.
+          if (!isNormalTenant(given.tenant)) {
+            throw new Error("the gateway's authenticator named a tenant that is not in normalised form");
+          }
+          const actor = flatActor(given.actor);
+          if (actor === undefined) throw new Error("the gateway's authenticator named an empty actor");
+          if (refusedAdminScope(res, outcome.auth.scopes ?? [], true)) return;
+          // The marker keeps this token from ever being passed through to an
+          // upstream; see `contextFor` in gateway.ts.
+          const extra: GatewayAuthExtra = { tenant: given.tenant, actor, source: "authenticator" };
+          auth = { ...outcome.auth, extra: { ...outcome.auth.extra, ...extra } };
+          authenticated = true;
+          break;
+        }
+        case "not-mine":
+          break;
+        default:
+          throw new Error(
+            `the gateway's authenticator returned an outcome of unknown kind ${JSON.stringify((outcome as { kind?: unknown }).kind)}`
+          );
+      }
+    }
+
+    if (verifier && !authenticated) {
       const header = tenantConfig?.source.kind === "jwt-verified" ? tenantConfig.source.header_name : "authorization";
       const token = bearerToken(req.headers, header);
       if (!token) {
@@ -501,16 +739,7 @@ export async function serveHttp(gateway: Gateway, options: ServeHttpOptions): Pr
          * deployment where one human's token does everything, which is
          * exactly the configuration being refused.
          */
-        if (admin && url.pathname === "/mcp" && claim.scopes.includes(admin.scope)) {
-          send(
-            res,
-            403,
-            "forbidden",
-            `this token carries the ${admin.scope} scope, which administers the gateway. An agent must ` +
-              `present a token without it; administration happens on /admin/v1, not here.`
-          );
-          return;
-        }
+        if (url.pathname === "/mcp" && refusedAdminScope(res, claim.scopes, false)) return;
         // Computed once. `clientId` carries the same value rather than a
         // second, differently-formatted copy of "who is calling".
         const actor = tokenActor(claim.subject);
@@ -532,7 +761,7 @@ export async function serveHttp(gateway: Gateway, options: ServeHttpOptions): Pr
       }
     }
 
-    if (staticToken) {
+    if (staticToken && !authenticated) {
       /*
        * Checked on every request, like the verified token above and for the
        * same reason: a session id is not a credential. One answer whether the
@@ -544,6 +773,18 @@ export async function serveHttp(gateway: Gateway, options: ServeHttpOptions): Pr
         send(res, 401, "unauthorized", "this gateway requires its bearer token in the authorization header");
         return;
       }
+    }
+
+    /*
+     * An authenticator means callers are expected to sign in. One it did not
+     * recognise, with nothing else here to check them, is refused rather than
+     * let in on the strength of arriving over loopback: that allowance is for
+     * a gateway that authenticates nobody, and this one does.
+     */
+    if (authenticate && url.pathname === "/mcp" && !authenticated && !verifier && !staticToken) {
+      res.setHeader("WWW-Authenticate", 'Bearer realm="hmcp-gateway"');
+      send(res, 401, "unauthorized", "this gateway requires a bearer token in the authorization header");
+      return;
     }
 
     const id = req.headers["mcp-session-id"];

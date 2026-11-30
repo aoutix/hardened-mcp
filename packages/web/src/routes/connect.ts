@@ -372,6 +372,43 @@ export function record(log: AuditLog | null, entry: Parameters<AuditLog["appendS
   }
 }
 
+/** What a connected app starts, when the console was told (a test); otherwise connect's own choice. */
+export function launchOf(options: Pick<ApiOptions, "appLaunch">): { launch?: { command: string; args: string[] } } {
+  return options.appLaunch ? { launch: { command: options.appLaunch.command, args: [...options.appLaunch.args] } } : {};
+}
+
+/**
+ * An app already connected, whose entry now starts this copy of the toolbox
+ * instead of an older one: written down, with both copies in a few words.
+ */
+export function recordRefresh(
+  configPath: string,
+  actor: string,
+  scope: Scope,
+  result: { entryName: string; configPath: string; refreshed: { from: string; to: string } | null },
+  registryId: string
+): string | null {
+  if (!result.refreshed) return null;
+  return record(gatewayAudit(configPath, actor), {
+    tool: "(connect)",
+    effect: null,
+    decision: "allow",
+    rule_id: "connect.refresh",
+    reason:
+      `${LABELS[scope]} updated via the console by ${actor} to start ${result.refreshed.to} instead of ${result.refreshed.from}, ` +
+      `as "${result.entryName}" in ${result.configPath}`,
+    outcome: "completed",
+    args_redacted: {
+      scope,
+      client_config: result.configPath,
+      entry: result.entryName,
+      registry_id: registryId,
+      from: result.refreshed.from,
+      to: result.refreshed.to
+    }
+  });
+}
+
 /** A path with every existing folder on it resolved, so one file is always spelled one way. */
 function realPath(path: string): string {
   try {
@@ -569,27 +606,34 @@ export function connectRoutes(options: ApiOptions, deps: ConnectDeps = {}): Rout
           home: homedir(),
           gatewayConfigPath: configPath,
           pathDirs,
-          registryId: entry.id
+          registryId: entry.id,
+          // Already connected to an older copy of this toolbox: moved to this one.
+          refresh: true,
+          ...launchOf(options)
         });
       } catch (err) {
         asHttp(err);
       }
-      const warning = result.alreadyConnected
-        ? null
-        : record(gatewayAudit(configPath, ctx.actor), {
-            tool: "(connect)",
-            effect: null,
-            decision: "allow",
-            rule_id: "connect.attach",
-            reason: `${LABELS[body.scope]} connected to this gateway via the console by ${ctx.actor}, as "${result.entryName}" in ${result.configPath}`,
-            outcome: "completed",
-            args_redacted: { scope: body.scope, client_config: result.configPath, entry: result.entryName, registry_id: entry.id }
-          });
+      const warning = result.refreshed
+        ? recordRefresh(configPath, ctx.actor, body.scope, result, entry.id)
+        : result.alreadyConnected
+          ? null
+          : record(gatewayAudit(configPath, ctx.actor), {
+              tool: "(connect)",
+              effect: null,
+              decision: "allow",
+              rule_id: "connect.attach",
+              reason: `${LABELS[body.scope]} connected to this gateway via the console by ${ctx.actor}, as "${result.entryName}" in ${result.configPath}`,
+              outcome: "completed",
+              args_redacted: { scope: body.scope, client_config: result.configPath, entry: result.entryName, registry_id: entry.id }
+            });
       return {
         configPath: result.configPath,
         entryName: result.entryName,
         backupPath: result.backupPath,
         alreadyConnected: result.alreadyConnected,
+        refreshed: result.refreshed,
+        leftAsIs: result.leftAsIs,
         restartHint: result.restartHint,
         ...(warning ? { warning } : {})
       };

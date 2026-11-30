@@ -49,7 +49,7 @@ import { readImportRecord, readLiveImportRecord, upstreamDigest, writeImportReco
 import { recordedToolbox, targetFor } from "./app-servers.js";
 import { toolboxLabel } from "./toolbox-label.js";
 import { localLoosens, planNewToolbox, removeNewToolbox, writeNewToolbox, type NewToolbox, type NewToolboxPlan } from "./new-toolbox.js";
-import { LABELS, gatewayAudit, pathDirsFromEnv, record } from "../routes/connect.js";
+import { LABELS, gatewayAudit, launchOf, pathDirsFromEnv, record } from "../routes/connect.js";
 import { upstreamYaml } from "../routes/servers-add.js";
 
 /**
@@ -702,7 +702,8 @@ export async function bringIn(args: BringInOptions): Promise<BringInResult> {
         home,
         gatewayConfigPath: made.configPath,
         pathDirs: [...(args.pathDirs ?? pathDirsFromEnv())],
-        registryId: made.id
+        registryId: made.id,
+        ...launchOf(options)
       });
       // An entry that already ran this file was there before the toolbox was: not a connection this made.
       if (attached.alreadyConnected) {

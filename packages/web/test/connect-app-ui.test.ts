@@ -462,6 +462,36 @@ describe("the app cards, once connected or with a toolbox that protects", () => 
     expect(words).toContain("wait for your OK here, and are refused if nobody answers within 2 minutes");
     expect(words).not.toContain("nothing is blocked");
   });
+
+  it("says when a connected app runs an older copy of the toolbox, and offers to update it", () => {
+    const old = { ...APPS.apps[0]!, connected: true, connection: "console" as const, outdated: { runs: "toolbox 0.2.3", current: "toolbox 0.2.4" } };
+    const html = renderPicker({ ...APPS, apps: [old] });
+    const words = text(html);
+    expect(words).toContain("Claude Desktop runs an older copy of your toolbox (toolbox 0.2.3). Update it so it uses toolbox 0.2.4.");
+    expect(buttonTag(html, "Update Claude Desktop")).not.toContain("disabled");
+    expect(words).not.toContain("Connect Claude Desktop again");
+    expect(words).not.toMatch(CODE_WORDS);
+    expect(words).not.toMatch(/\bnpx\b/);
+    // Current: no line, and the usual button.
+    const current = text(renderPicker({ ...APPS, apps: [{ ...old, outdated: null }] }));
+    expect(current).not.toContain("older copy");
+    expect(current).toContain("Connect Claude Desktop again");
+  });
+});
+
+describe("the screen after updating an app", () => {
+  it("says what it uses now and to quit and reopen it", () => {
+    const words = text(
+      renderResult({ ...CONNECTED, alreadyConnected: true, imported: [], takenOut: [], toolCount: 0, refreshed: { from: "toolbox 0.2.3", to: "toolbox 0.2.4" } })
+    );
+    expect(words).toContain("Updated Claude Desktop");
+    expect(words).toContain("Claude Desktop now uses toolbox 0.2.4. → Quit Claude Desktop completely (Cmd+Q) and open it again.");
+    // Said once, by the restart hint.
+    expect(words).not.toContain("Quit and reopen it");
+    expect(words).not.toContain("was already connected");
+    expect(words).not.toMatch(CODE_WORDS);
+    expect(words).not.toMatch(/\bnpx\b/);
+  });
 });
 
 /* -------------------------------------------------- the Tools page, before the app restarts */

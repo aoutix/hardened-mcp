@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
-import { loadPolicy, readRegistry } from "hmcp-core";
+import { loadPolicy, queryAuditLog, readRegistry } from "hmcp-core";
 import { loadGatewayConfig } from "hmcp-gateway";
 import { buildRoutes } from "../src/api.js";
 import { createConsoleServer } from "../src/http.js";
@@ -22,6 +22,8 @@ import { closeStores } from "../src/model/server.js";
  */
 
 const MOCK = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "gateway", "test", "fixtures", "mock-upstream.mjs");
+/* What an app is told to start: a published copy, as an installed console would write (a test runs from a checkout). */
+const APP_LAUNCH = { command: "/opt/tools/bin/npx", args: ["-y", "hmcp-gateway@0.2.4"] };
 const TOKEN = "test-token-attach-abcdefghijklm";
 
 let root: string;
@@ -46,7 +48,7 @@ beforeAll(async () => {
   writeFileSync(join(uiDir, "index.html"), "<!doctype html><title>console</title>");
 
   // Listen once to learn a port, then again with the Host check built for it.
-  const make = (p: number) => createConsoleServer({ routes: buildRoutes({ registryPath }), token: TOKEN, uiDir, port: p, actor: "tester" });
+  const make = (p: number) => createConsoleServer({ routes: buildRoutes({ registryPath, appLaunch: APP_LAUNCH }), token: TOKEN, uiDir, port: p, actor: "tester" });
   server = make(0);
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   port = (server.address() as AddressInfo).port;
@@ -175,6 +177,90 @@ describe("POST /connect/attach", () => {
     expect(existsSync(created.json.configPath)).toBe(true);
     expect(existsSync(created.json.policyPath)).toBe(true);
     expect(readRegistry(registryPath).servers.some((s) => s.id === gatewayId)).toBe(true);
+  });
+
+  it("moves an app that starts an older copy of the toolbox to this one, writes it down, and Undo still puts the file back", async () => {
+    const created = await makeGateway([{ name: "notes", transport: "stdio", command: process.execPath, args: [MOCK] }]);
+    expect(created.status).toBe(200);
+    const gatewayId = created.json.id;
+    mkdirSync(dirname(windsurf()), { recursive: true });
+    const original = `${JSON.stringify({ mcpServers: { mine: { command: "uvx", args: ["thing"] } }, other: 1 }, null, 2)}\n`;
+    writeFileSync(windsurf(), original);
+
+    expect((await api("/api/v1/connect/attach", "POST", { gatewayId, scope: "windsurf" })).status).toBe(200);
+    const connected = JSON.parse(readFileSync(windsurf(), "utf8"));
+    // As an older release would have left it: the same entry, pinned to another version.
+    const older = structuredClone(connected);
+    older.mcpServers.hmcp.command = "npx";
+    older.mcpServers.hmcp.args = ["-y", "hmcp-gateway@0.0.1", "serve", "-c", created.json.configPath];
+    writeFileSync(windsurf(), `${JSON.stringify(older, null, 2)}\n`);
+
+    const again = await api("/api/v1/connect/attach", "POST", { gatewayId, scope: "windsurf" });
+    expect(again.status).toBe(200);
+    expect(again.json).toMatchObject({ alreadyConnected: true, entryName: "hmcp", leftAsIs: null });
+    expect(again.json.refreshed).toEqual({ from: "toolbox 0.0.1", to: "toolbox 0.2.4" });
+    const now = JSON.parse(readFileSync(windsurf(), "utf8"));
+    expect({ command: now.mcpServers.hmcp.command, args: now.mcpServers.hmcp.args }).toEqual({
+      command: connected.mcpServers.hmcp.command,
+      args: connected.mcpServers.hmcp.args
+    });
+    expect({ ...now, mcpServers: { ...now.mcpServers, hmcp: null } }).toEqual({ ...older, mcpServers: { ...older.mcpServers, hmcp: null } });
+
+    const auditPath = (await api("/api/v1/servers")).json.find((s: any) => s.id === gatewayId).auditPath;
+    const refresh = queryAuditLog(auditPath, { limit: 100 }).records.find((r) => r.rule_id === "connect.refresh")!;
+    expect(refresh.args_redacted).toMatchObject({ scope: "windsurf", entry: "hmcp", registry_id: gatewayId, from: "toolbox 0.0.1", to: again.json.refreshed.to });
+
+    // Current now: nothing more is changed or written down.
+    const third = await api("/api/v1/connect/attach", "POST", { gatewayId, scope: "windsurf" });
+    expect(third.json.refreshed).toBeNull();
+    expect(queryAuditLog(auditPath, { limit: 100 }).records.filter((r) => r.rule_id === "connect.refresh")).toHaveLength(1);
+
+    const undo = await api("/api/v1/connect/revert", "POST", { scope: "windsurf", purge: true, confirm: true });
+    expect(undo.status).toBe(200);
+    expect(undo.json.fileRestored).toBe("bytes");
+    expect(readFileSync(windsurf(), "utf8")).toBe(original);
+    rmSync(windsurf());
+  });
+
+  it("leaves an entry pinned to something that isn't a version, and never repeats its path", async () => {
+    const created = await makeGateway([{ name: "notes", transport: "stdio", command: process.execPath, args: [MOCK] }]);
+    const gatewayId = created.json.id;
+    expect((await api("/api/v1/connect/attach", "POST", { gatewayId, scope: "windsurf" })).status).toBe(200);
+    const raw = JSON.parse(readFileSync(windsurf(), "utf8"));
+    raw.mcpServers.hmcp.args = ["-y", "hmcp-gateway@file:/Users/x/private/gateway", "serve", "-c", created.json.configPath];
+    const mine = `${JSON.stringify(raw, null, 2)}\n`;
+    writeFileSync(windsurf(), mine);
+    const auditPath = (await api("/api/v1/servers")).json.find((s: any) => s.id === gatewayId).auditPath;
+    const refreshes = () => queryAuditLog(auditPath, { limit: 1000 }).records.filter((r) => r.rule_id === "connect.refresh").length;
+    const before = refreshes();
+
+    const again = await api("/api/v1/connect/attach", "POST", { gatewayId, scope: "windsurf" });
+    expect(again.status).toBe(200);
+    expect(again.json).toMatchObject({ alreadyConnected: true, refreshed: null });
+    expect(again.json.leftAsIs).toMatch(/starts your toolbox in its own way, so it was left as it is/);
+    expect(JSON.stringify(again.json)).not.toContain("/Users/x");
+    expect(readFileSync(windsurf(), "utf8")).toBe(mine);
+    expect(refreshes()).toBe(before);
+    expect(JSON.stringify(queryAuditLog(auditPath, { limit: 1000 }).records)).not.toContain("/Users/x");
+
+    expect((await api("/api/v1/connect/revert", "POST", { scope: "windsurf", purge: true, confirm: true })).status).toBe(200);
+  });
+
+  it("answers 'already connected' for Codex settings that can't be changed safely, and says the update wasn't done", async () => {
+    const created = await makeGateway([{ name: "notes", transport: "stdio", command: process.execPath, args: [MOCK] }]);
+    const gatewayId = created.json.id;
+    const codex = join(home, ".codex", "config.toml");
+    expect((await api("/api/v1/connect/attach", "POST", { gatewayId, scope: "codex" })).status).toBe(200);
+    // An older release's entry, and a server written in a form that can't be edited safely.
+    const odd = `mcp_servers.extra.command = "x"\n${readFileSync(codex, "utf8").replace("hmcp-gateway@0.2.4", "hmcp-gateway@0.2.3")}`;
+    writeFileSync(codex, odd);
+
+    const again = await api("/api/v1/connect/attach", "POST", { gatewayId, scope: "codex" });
+    expect(again.status).toBe(200);
+    expect(again.json).toMatchObject({ alreadyConnected: true, refreshed: null });
+    expect(again.json.leftAsIs).toMatch(/still starts toolbox 0\.2\.3, not toolbox 0\.2\.4/);
+    expect(readFileSync(codex, "utf8")).toBe(odd);
+    rmSync(join(home, ".codex"), { recursive: true, force: true });
   });
 
   it("refuses an unknown toolbox or app in plain words", async () => {

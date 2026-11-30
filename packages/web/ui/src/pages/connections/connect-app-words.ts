@@ -106,8 +106,20 @@ export function undoLabel(app: string): string {
   return `Undo connecting ${app}`;
 }
 
-export function connectLabel(app: string, connected: boolean): string {
+export function connectLabel(app: string, connected: boolean, outdated = false): string {
+  if (connected && outdated) return `Update ${app}`;
   return connected ? `Connect ${app} again` : `Connect ${app}`;
+}
+
+/** On the card, when the app starts an older copy of the toolbox than this one. */
+export function outdatedLine(app: string, o: { runs: string; current: string }): string {
+  if (o.runs === o.current) return `${app} starts your toolbox in an older way. Update it so it uses ${o.current}.`;
+  return `${app} runs an older copy of your toolbox (${o.runs}). Update it so it uses ${o.current}.`;
+}
+
+/** After the click, when the app's entry was moved to this copy of the toolbox. How to restart it follows, in the app's own words. */
+export function refreshedLine(app: string, r: { to: string }): string {
+  return `${app} now uses ${r.to}.`;
 }
 
 /** Confirming a toolbox that already has servers of its own. */
@@ -122,8 +134,8 @@ export function confirmWhy(app: string, toolbox: { label: string; servers: reado
 
 /* ------------------------------------------------------- after the click */
 
-export function resultTitle(r: Pick<ConnectAppConnected, "alreadyConnected" | "imported" | "takenOut">, app: string): string {
-  if (r.alreadyConnected && r.imported.length === 0 && r.takenOut.length === 0) return `${app} was already connected`;
+export function resultTitle(r: Pick<ConnectAppConnected, "alreadyConnected" | "imported" | "takenOut" | "refreshed">, app: string): string {
+  if (r.alreadyConnected && r.imported.length === 0 && r.takenOut.length === 0) return r.refreshed ? `Updated ${app}` : `${app} was already connected`;
   return `Connected ${app}`;
 }
 

@@ -122,6 +122,11 @@ describe("Activity says what a connect entry did", () => {
     // A record from before the field claims neither.
     expect(eventOf(oneClick())?.title).toBe("Used one click on Claude Desktop");
     expect(eventOf(event("connect.app.undo", { app: "cursor", scope: "cursor-user" }))?.title).toBe("Undid connecting Cursor in one click");
+    // An app moved to the toolbox copy the console runs now, after an upgrade.
+    expect(eventOf(event("connect.refresh", { scope: "claude-desktop", from: "toolbox 0.2.3", to: "toolbox 0.2.4" }))?.title).toBe(
+      "Updated Claude Desktop to use toolbox 0.2.4"
+    );
+    expect(eventOf(event("connect.refresh", { scope: "claude-desktop" }))?.title).toBe("Updated Claude Desktop to use your current toolbox");
     expect(eventOf(event("connect.import.undo", { scope: "claude-desktop", restored: ["notes", "memory"], removed: ["notes", "memory"] }))?.title).toBe(
       "Put 2 servers back in Claude Desktop"
     );
