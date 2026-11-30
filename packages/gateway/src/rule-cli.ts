@@ -14,7 +14,6 @@ import {
   previewToolRule,
   requiredInputsCaught,
   ruleToYaml,
-  runtimeStateIsLive,
   writeToolRule,
   type ArgConstraint,
   type DecisionKind,
@@ -129,7 +128,8 @@ const DECISIONS: { key: string; value: DecisionKind; label: string }[] = [
 
 /**
  * What the gateway is serving right now, by the same test the console applies:
- * rows are trusted only when a live runtime row names the pid that wrote them.
+ * rows are trusted only when the process that wrote them is one of the running
+ * processes of this component (`liveProcesses`), whichever announced last.
  */
 function liveSurface(store: ApprovalStore, component: string): ToolInventoryRow[] {
   const rows = store.inventory(component);
@@ -139,8 +139,8 @@ function liveSurface(store: ApprovalStore, component: string): ToolInventoryRow[
         `what its upstreams offer, and a rule written here can name a tool that exists.`
     );
   }
-  const announced = store.runtimeState(component);
-  const live = announced !== undefined && runtimeStateIsLive(announced) && announced.pid === rows[0]!.pid;
+  const publisher = rows[0]!.pid;
+  const live = store.liveProcesses(component).some((p) => p.pid === publisher);
   if (!live) {
     throw new RuleCommandError(
       `no running gateway is announcing itself for "${component}", so the last published tool list cannot ` +

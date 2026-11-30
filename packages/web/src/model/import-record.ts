@@ -132,6 +132,10 @@ export function deleteImportRecord(registryPath: string, target: ScopeTarget): b
  * - The connection itself gone (no undo record, or one for another toolbox):
  *   the whole record goes. Undoing the connection said the servers brought
  *   in stay in the toolbox.
+ * - Except that a record naming a toolbox id the console doesn't have, or
+ *   beside an undo record that does, is kept as it is: a toolbox whose id
+ *   changed is being pointed at its new one (`adoptToolboxId`), and a step
+ *   of that left half-done must not lose what Undo needs.
  * - A server the app's record no longer holds is back in the app already.
  *   If the toolbox still has it as the import added it, it is kept, marked
  *   so: an Undo that put it back and then failed on the toolbox must still
@@ -148,11 +152,26 @@ export function readLiveImportRecord(registryPath: string, target: ScopeTarget):
     // An unreadable record is not evidence that anything was given back.
     return rec;
   }
+  if (backup && backup.scope === target.scope && backup.registry_id !== rec.gateway_id) {
+    let ids: Set<string>;
+    try {
+      ids = new Set(readRegistry(registryPath).servers.map((s) => s.id));
+    } catch {
+      // No list to check against is no evidence the toolbox is another one.
+      return rec;
+    }
+    if (!ids.has(rec.gateway_id) || (backup.registry_id !== undefined && !ids.has(backup.registry_id))) return rec;
+  }
   const held = backup && backup.scope === target.scope && backup.registry_id === rec.gateway_id ? backup.replaced : undefined;
   const upstreams = held ? toolboxUpstreams(registryPath, rec.gateway_id) : undefined;
   const items = held
     ? rec.items.flatMap((i) => {
-        if (i.source !== "config" || Object.hasOwn(held, i.key)) return [i];
+        if (i.source !== "config") return [i];
+        if (Object.hasOwn(held, i.key)) {
+          // Out of the app again (brought in once more): no longer back in it, so Undo puts it back.
+          const { back_in_app: _back, ...rest } = i;
+          return [rest];
+        }
         // A toolbox that can't be read is no evidence the server left it: kept.
         const still = upstreams === undefined || upstreams.some((u) => u.name === i.upstream && (i.digest === undefined || upstreamDigest(u) === i.digest));
         return i.added && still ? [{ ...i, back_in_app: true }] : [];

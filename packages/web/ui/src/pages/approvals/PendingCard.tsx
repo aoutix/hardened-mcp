@@ -15,6 +15,7 @@ import {
   fmt,
   useToast
 } from "../../kit";
+import { useServerName } from "../../shell/PageContext";
 import { ArgsList } from "./ArgsList";
 import { askSentence, isUnlabelledHold, plainViolation, stripCli, toolWords, untilWords, whyHeld } from "./plain";
 
@@ -69,6 +70,7 @@ export function PendingCard({
   const [rememberError, setRememberError] = useState<string | null>(null);
 
   const words = toolWords(a.tool);
+  const nameOf = useServerName();
   const left = a.expiresAt - now;
   const unlabelled = isUnlabelledHold(a);
   const ttlMax = meta?.grantTtlMaxSeconds;
@@ -138,7 +140,7 @@ export function PendingCard({
           <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px] text-soft">
             {words.server && (
               <>
-                <span>{words.server}</span>
+                <span title={words.server}>{nameOf(words.server)}</span>
                 <span aria-hidden>·</span>
               </>
             )}

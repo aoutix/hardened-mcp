@@ -10,7 +10,6 @@ import {
   policyDigest,
   queryAuditLog,
   resolveEffect,
-  runtimeStateIsLive,
   verifyAuditLog,
   type Decision,
   type Policy,
@@ -21,7 +20,9 @@ import {
 } from "hmcp-core";
 import { describeTenantSource, scopedFor, storeFor, type LoadedServer } from "./server.js";
 import { ENFORCEMENT_PIPELINE } from "./pipeline.js";
+import { toolboxLabel } from "./toolbox-label.js";
 import { toolSurfaceFor, type ToolSurfaceView } from "./tools.js";
+import type { ProvisionalTool } from "./provisional-tools.js";
 
 /**
  * The protection view model.
@@ -255,6 +256,8 @@ export interface ServerProtection {
     readonly hiddenCount: number;
     /** Tools the gateway could not classify, which it refuses. */
     readonly unclassifiedCount: number;
+    /** What the servers offered when tested on the way in, read-only until the toolbox runs (see `ToolSurfaceView`). */
+    readonly provisional: readonly ProvisionalTool[];
   };
   readonly onUnclassified: string;
   /**
@@ -791,9 +794,9 @@ function ruleRows(policy: Policy, toolNames: readonly string[]): ServerProtectio
   });
 }
 
-export function buildProtection(server: LoadedServer, tenant: string, explicit = false): ServerProtection {
+export function buildProtection(server: LoadedServer, tenant: string, explicit = false, registryPath?: string): ServerProtection {
   const policy = server.policy;
-  const surface = toolSurfaceFor(server, tenant);
+  const surface = toolSurfaceFor(server, tenant, registryPath);
   const toolNames = surface.entries.map((t) => t.name);
   const store = storeFor(server);
   const scoped = scopedFor(server, tenant);
@@ -825,12 +828,13 @@ export function buildProtection(server: LoadedServer, tenant: string, explicit =
    * A row from a process that has stopped refreshing is ignored rather than
    * trusted: it describes a server that is no longer deciding anything, and
    * quoting it would be a second way of saying something untrue about what is
-   * in force.
+   * in force. Whether anything is running is the shared judgement
+   * (`liveProcesses`): when only a twin process is, the page says running and
+   * leaves the start time and policy unknown, as `status` does.
    */
-  const announced = store.runtimeState(server.component);
-  const live = announced && runtimeStateIsLive(announced) ? announced : undefined;
+  const live = store.liveRuntimeState(server.component);
   const runtime = {
-    running: live !== undefined,
+    running: store.liveProcesses(server.component).length > 0,
     startedAt: live?.started_at ?? null,
     policyApplied: live ? live.policy_digest === policyDigest(policy) : null,
     policyPath: live?.policy_path || server.policyPath
@@ -838,7 +842,7 @@ export function buildProtection(server: LoadedServer, tenant: string, explicit =
 
   return {
     id: server.entry.id,
-    label: server.entry.label,
+    label: toolboxLabel(server.entry, server.gateway.config.name),
     kind: server.entry.kind,
     tenant_scope: tenant,
     explicitTenant: explicit,
@@ -852,7 +856,8 @@ export function buildProtection(server: LoadedServer, tenant: string, explicit =
       toolCount: surface.entries.length,
       injectionCount: surface.entries.filter((t) => t.injection && t.injection.length > 0).length,
       hiddenCount: surface.entries.filter((t) => t.hiddenByPolicy).length,
-      unclassifiedCount: surface.entries.filter((t) => t.effect === null).length
+      unclassifiedCount: surface.entries.filter((t) => t.effect === null).length,
+      provisional: surface.provisional
     },
     onUnclassified: policy.defaults.on_unclassified,
     enforcement: policy.enforcement,

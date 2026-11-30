@@ -3,7 +3,7 @@ import { decide } from "./decide.js";
 import { EgressDenied } from "./egress.js";
 import { EXPOSURE_RULE } from "./exposure.js";
 import type { ApprovalBroker } from "./approvals.js";
-import type { AuditLog } from "./audit.js";
+import type { AuditClient, AuditLog } from "./audit.js";
 import type { Decision } from "./decide.js";
 import type { Effect, Policy } from "./policy.js";
 
@@ -36,6 +36,12 @@ export interface EnforceOptions {
   readonly tenantValue?: string | undefined;
   readonly actor?: string;
   readonly session?: string;
+  /**
+   * The app that made the call, as it reports itself. Written to the audit
+   * records and nowhere else: it is unverified, so it never reaches
+   * `decide()`, the approval request, or a grant.
+   */
+  readonly client?: AuditClient | undefined;
 }
 
 export interface EnforceCall<T> {
@@ -83,7 +89,8 @@ export async function enforceCall<T>(options: EnforceOptions, call: EnforceCall<
     args_redacted,
     tenant: options.tenantValue ?? null,
     actor: options.actor,
-    session: options.session
+    session: options.session,
+    client: options.client
   };
 
   const decision = decide({

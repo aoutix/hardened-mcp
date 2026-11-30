@@ -9,7 +9,16 @@ import { buildRoutes } from "../src/api.js";
 import { createConsoleServer } from "../src/http.js";
 import { closeStores } from "../src/model/server.js";
 import { processes } from "../src/model/process.js";
-import { publishSurface, tool, type GatewayFixture } from "./fixtures/gateway.js";
+import { FIXTURE_PID, publishSurface, tool, type GatewayFixture } from "./fixtures/gateway.js";
+
+/*
+ * Made-up process numbers that no machine can be using: above Linux's highest
+ * (4,194,304) and macOS's (99,999), and odd, which Windows never uses. A real
+ * process with one of them would count as running and change what these tests see.
+ */
+const NO_PID_A = 4_194_305;
+const NO_PID_B = 4_194_307;
+const NO_PID_D = 4_194_311;
 
 /**
  * Changed tools and gateway.yaml, over the console's API.
@@ -150,7 +159,7 @@ function publishChange(options: { pid?: number; lastSeen?: number } = {}): void 
   const store = new ApprovalStore(gw.storePath);
   store.acceptPin(gw.component, "get_note", contractDigest(BEFORE), "gateway", 1000, BEFORE);
   store.acceptPin(gw.component, "list_notes", contractDigest(BEFORE), "gateway", 1000, BEFORE);
-  store.publishToolChanges(gw.component, options.pid ?? 4242, [
+  store.publishToolChanges(gw.component, options.pid ?? FIXTURE_PID, [
     {
       tool: "get_note",
       digest: contractDigest(AFTER),
@@ -245,10 +254,45 @@ describe("changed tools", () => {
     expect(res.status).toBe(422);
   });
 
-  it("refuses a change published by a process that is no longer the running one", async () => {
-    publishChange({ pid: 1111 });
+  it("accepts a change published by a running twin that did not announce last", async () => {
+    // Two processes of one toolbox: A published the change and is still
+    // beating; B started later and wrote runtime_state.
+    publishChange({ pid: NO_PID_A });
+    const store = new ApprovalStore(gw.storePath);
+    try {
+      store.recordRuntimeState({
+        component: gw.component,
+        pid: NO_PID_B,
+        started_at: Date.now(),
+        last_seen: Date.now(),
+        policy_digest: "d",
+        policy_path: gw.configPath
+      });
+      store.writeLiveState({
+        component: gw.component,
+        pid: NO_PID_B,
+        config_digest: "x",
+        applied_at: new Date().toISOString(),
+        refusal: null,
+        upstreams: [],
+        heartbeat_at: new Date().toISOString()
+      });
+    } finally {
+      store.close();
+    }
+    const listed = await (await api("/api/v1/servers/srv/tool-changes")).json();
+    expect(listed.changed.map((c: { tool: string }) => c.tool)).toContain("get_note");
+    const res = await post("/api/v1/servers/srv/tool-changes/get_note/accept");
+    expect(res.status).toBe(200);
+    expect(pin("get_note")).toMatchObject({ digest: contractDigest(AFTER), pinnedBy: "reviewer" });
+  });
+
+  it("refuses a change published by a process that has stopped, though another one is running", async () => {
+    // Any running process may vouch for the changes it published itself, never
+    // for those a stopped one left behind.
+    publishChange({ pid: NO_PID_A, lastSeen: Date.now() - 60_000 });
     // Another process has since announced itself.
-    publishSurface(gw, [tool("get_note")], { pid: 2222 });
+    publishSurface(gw, [tool("get_note")], { pid: NO_PID_B });
     const res = await post("/api/v1/servers/srv/tool-changes/get_note/accept");
     expect(res.status).toBe(422);
   });
@@ -721,7 +765,7 @@ describe("a gateway someone else is running", () => {
   it("counts every app process running it, even after a second one exited and left a dead row", async () => {
     // UT5: app A runs the toolbox; app B starts a copy and exits. runtime_state
     // now names B's dead pid, but A is still serving and beating.
-    publishSurface(gw, [tool("get_note")], { pid: 999_999, lastSeen: Date.now() - 60_000 });
+    publishSurface(gw, [tool("get_note")], { pid: NO_PID_D, lastSeen: Date.now() - 60_000 });
     const store = new ApprovalStore(gw.storePath);
     const beat = (pid: number, at: number) =>
       store.writeLiveState({

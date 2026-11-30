@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { api, type ClearPreview, type ServerProtection, type ToolProtection } from "../../api";
 import { EFFECT, OUTCOME, ruleTitle, type Outcome } from "../../copy";
 import { pageHref, type Nav } from "../../router";
+import { useServerName } from "../../shell/PageContext";
 import {
   Banner,
   Button,
@@ -76,6 +77,7 @@ export function ToolDrawer({
   onPosture: () => void;
   onChanged: () => void;
 }) {
+  const nameOf = useServerName();
   const { data, error, loading, reload } = useResource(
     () => (name ? api.tool(serverId, name, tenant) : Promise.resolve(null)),
     [serverId, name, tenant, version]
@@ -96,7 +98,7 @@ export function ToolDrawer({
             <EffectIcon effect={effectOf(tool)} withLabel />
             <span aria-hidden>·</span>
             <span>
-              on <span className="font-medium text-muted">{tool.upstream}</span>
+              on <span className="font-medium text-muted" title={tool.upstream}>{nameOf(tool.upstream)}</span>
             </span>
             <Help term="connectedServer" />
           </span>
@@ -160,6 +162,7 @@ function Section({ title, aside, children }: { title: ReactNode; aside?: ReactNo
 /* 1 ------------------------------------------------------------------------ */
 
 function WhatItDoes({ tool }: { tool: ToolProtection }) {
+  const server = useServerName()(tool.upstream);
   const rewritten = tool.rawDescription !== tool.description;
   const found = tool.injection ?? [];
   // A finding with the text left as the server sent it, and the tool not hidden, was accepted after review.
@@ -167,7 +170,7 @@ function WhatItDoes({ tool }: { tool: ToolProtection }) {
   return (
     // The server wrote this for the AI ("use this when…"), so it is headed as the server's words, not as ours,
     // unless the toolbox changed it; then it is what the AI is told, and the server's own words are below.
-    <Section title={rewritten ? "What your AI is told about it" : `What ${tool.upstream} says about it`}>
+    <Section title={rewritten ? "What your AI is told about it" : `What ${server} says about it`}>
       <p className="text-[14.5px] whitespace-pre-wrap text-ink">
         {tool.description || <span className="text-soft italic">The connected server gave no description.</span>}
       </p>
@@ -201,7 +204,7 @@ function WhatItDoes({ tool }: { tool: ToolProtection }) {
 
       {rewritten && (
         <details className="mt-3">
-          <summary className="cursor-pointer text-[13px] font-semibold text-soft">{`What ${tool.upstream} originally said`}</summary>
+          <summary className="cursor-pointer text-[13px] font-semibold text-soft">{`What ${server} originally said`}</summary>
           <p className="mt-2 mb-2 text-[12.5px] text-soft">
             What the connected server sent (removed lines) and what your AI sees instead (added lines).
           </p>
@@ -291,7 +294,7 @@ function Allowed({
 
       <div className="mt-3 space-y-3">
         {protection?.runtime.policyApplied === false && (
-          <Banner tone="warn" title="The running gateway hasn't picked up the latest settings">
+          <Banner tone="warn" title="The running toolbox hasn't picked up the latest settings">
             What's shown here is the settings file. The toolbox still uses the version it read when it started{" "}
             {protection.runtime.startedAt ? fmt.relativeTime(protection.runtime.startedAt) : "earlier"}. Restart it to
             apply the newer one.

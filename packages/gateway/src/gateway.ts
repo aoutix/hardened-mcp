@@ -15,6 +15,8 @@ import {
   ACTOR_AGENT,
   ACTOR_GATEWAY,
   ApprovalBroker,
+  type AuditClient,
+  cleanClientInfo,
   ApprovalStore,
   AuditLog,
   EgressGuard,
@@ -305,6 +307,13 @@ export interface CallContext {
    * same reason the upstream credential always has been.
    */
   readonly credential: UpstreamCredential | undefined;
+  /**
+   * The app on the other end of this session, as it named itself in
+   * `initialize`, cleaned for the log. Read from the session's own `Server`,
+   * so two sessions never share it. Self-reported: it is written to audit
+   * records and never used to decide anything.
+   */
+  readonly client: AuditClient | undefined;
 }
 
 /**
@@ -1244,7 +1253,8 @@ export class Gateway {
       outcome: "completed",
       tenant: ctx.scope.tenant || null,
       actor: ctx.actor,
-      session
+      session,
+      client: ctx.client
     });
 
     if (quarantine) {
@@ -1525,8 +1535,39 @@ export class Gateway {
       this.publishLiveState();
       this.serviceRequests();
       this.noticeExposureChange();
+      this.reclaimInventory();
     }, this.heartbeatMs);
     this.heartbeat.unref?.();
+  }
+
+  /**
+   * Puts this process's tool list back when the one in the store was left by
+   * a process that is no longer running.
+   *
+   * An AI app that starts every server twice runs one toolbox as two
+   * processes, and the store holds one list per toolbox: whichever published
+   * last. If that one exits, the console rightly refuses to switch a tool off
+   * against a list nothing running stands behind, and without this it would
+   * go on refusing until this process happened to publish again. A list
+   * written by a twin that is still running is left alone.
+   */
+  private reclaimInventory(): void {
+    if (this.closed) return;
+    try {
+      const publisher = this.approvalStore.inventoryPid(this.component);
+      if (publisher === undefined || publisher === process.pid) return;
+      if (this.approvalStore.liveProcesses(this.component).some((p) => p.pid === publisher)) return;
+      this.approvalStore.publishInventory(this.component, process.pid, this.inventoryInputs());
+      /*
+       * The changed tools too, as every other publish does: the twin's last
+       * publish replaced this process's changes with its own, and the console
+       * hides changes no running process stands behind, so a tool this process
+       * still withholds would otherwise show nothing to review.
+       */
+      this.publishToolChanges();
+    } catch {
+      /* advisory, like every other write to that table */
+    }
   }
 
   /**
@@ -1667,6 +1708,7 @@ export class Gateway {
           actor: ctx.actor,
           tenant: ctx.tenantValue ?? null,
           session: ctx.session,
+          client: ctx.client,
           rule_id: entry ? "HMCP005" : "gateway.unknown-tool",
           reason: entry ? "tool is hidden by gateway policy" : "no such tool"
         });
@@ -1754,6 +1796,7 @@ export class Gateway {
             tenant: ctx.scope.tenant || null,
             actor: ctx.actor,
             session,
+            client: ctx.client,
             duration_ms: Date.now() - started
           });
           return result as { contents: unknown[] };
@@ -1768,6 +1811,7 @@ export class Gateway {
             tenant: ctx.scope.tenant || null,
             actor: ctx.actor,
             session,
+            client: ctx.client,
             duration_ms: Date.now() - started
           });
           throw err;
@@ -1816,6 +1860,7 @@ export class Gateway {
           tenant: ctx.scope.tenant || null,
           actor: ctx.actor,
           session,
+          client: ctx.client,
           duration_ms: Date.now() - started
         });
         return result as { messages: unknown[] };
@@ -2109,8 +2154,26 @@ export class Gateway {
       session,
       server,
       actor: typeof auth?.extra?.actor === "string" ? auth.extra.actor : ACTOR_AGENT,
-      credential: auth?.token ? { token: auth.token, tenant: tenantValue } : undefined
+      credential: auth?.token ? { token: auth.token, tenant: tenantValue } : undefined,
+      client: this.clientOf(server)
     };
+  }
+
+  /** Each session's app, cleaned once. Keyed by the session's own `Server`, so sessions never share one. */
+  private readonly sessionClients = new WeakMap<Server, AuditClient | undefined>();
+
+  /**
+   * What this session's app sent as `clientInfo` in `initialize`, cleaned for
+   * the log. Remembered only once the app has sent it, so a request that
+   * somehow arrives first does not leave the session unnamed for good.
+   */
+  private clientOf(server: Server): AuditClient | undefined {
+    if (this.sessionClients.has(server)) return this.sessionClients.get(server);
+    const raw = server.getClientVersion();
+    if (raw === undefined) return undefined;
+    const client = cleanClientInfo(raw);
+    this.sessionClients.set(server, client);
+    return client;
   }
 
   /** Whether the policy in force is applied to calls or only recorded against them. */
@@ -2412,7 +2475,8 @@ export class Gateway {
         approvals: this.broker(ctx, policy),
         tenantValue: ctx.tenantValue,
         actor: ctx.actor,
-        session: ctx.session
+        session: ctx.session,
+        client: ctx.client
       },
       {
         tool: entry.localName,

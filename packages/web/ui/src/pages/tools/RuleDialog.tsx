@@ -222,7 +222,7 @@ export function RuleDialog({
           <p className="text-muted">
             The rule for <code className="font-mono text-ink">{tool.name}</code> is in your protection settings.{" "}
             {done.reloads
-              ? "The running gateway applies it within about a second. No restart is needed."
+              ? "The running toolbox applies it within about a second. No restart is needed."
               : "This toolbox only reads its settings when it starts, so restart it to apply this."}
           </p>
           <details className="group">

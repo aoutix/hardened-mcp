@@ -26,6 +26,8 @@ import { useGateway } from "../shell/PageContext";
 import { ChangedTools } from "./tools/ChangedTools";
 import { useExposure } from "./tools/exposure";
 import { PostureDialog } from "./tools/PostureDialog";
+import { ProvisionalTools } from "./tools/ProvisionalTools";
+import { PROVISIONAL_TITLE, appNameFor, provisionalBanner } from "./connections/connect-app-words";
 import { RuleDialog } from "./tools/RuleDialog";
 import { SimpleTools } from "./tools/SimpleTools";
 import { ToolDrawer } from "./tools/ToolDrawer";
@@ -120,6 +122,8 @@ export function ToolsPage() {
   const exposure = useExposure({ serverId, tenant, protection: p, onChanged: refresh });
 
   const tools = useMemo(() => p?.tools ?? [], [p]);
+  // What the servers offered when tested on the way in: shown read-only until the toolbox runs and reports its own list.
+  const provisional = tools.length === 0 ? (p?.surface.provisional ?? []) : [];
   const configured = useMemo(() => server?.upstreams ?? [], [server]);
   const changedNames = useMemo(() => new Set((changes.data?.changed ?? []).map((c) => c.tool)), [changes.data]);
   const withheldNames = useMemo(
@@ -200,11 +204,12 @@ export function ToolsPage() {
           value={view}
           onChange={setView}
           items={[
-            { id: "all", label: "All tools", count: p ? tools.length : undefined },
+            // No count while only the test's list is shown: it isn't the toolbox's list yet.
+            { id: "all", label: "All tools", count: p && provisional.length === 0 ? tools.length : undefined },
             { id: "changed", label: "Changed tools", count: changedCount }
           ]}
         />
-        {view === "all" && (
+        {view === "all" && provisional.length === 0 && (
           <Segmented<Look>
             label="How to show tools"
             size="sm"
@@ -242,7 +247,12 @@ export function ToolsPage() {
           </Banner>
         ) : (
           <>
-            {p && exposure.blocked && (
+            {p && provisional.length > 0 && (
+              <Banner tone="info" title={PROVISIONAL_TITLE}>
+                {provisionalBanner(appNameFor(nav.query.get("app")))}
+              </Banner>
+            )}
+            {p && exposure.blocked && provisional.length === 0 && (
               <Banner tone="warn" title={p.surface.neverPublished ? "No tool list yet" : "The toolbox isn't running"}>
                 {p.surface.neverPublished
                   ? "This toolbox hasn't reported which tools its connected servers offer. Start it once and they appear here."
@@ -250,7 +260,9 @@ export function ToolsPage() {
               </Banner>
             )}
 
-            {look === "simple" ? (
+            {provisional.length > 0 ? (
+              <ProvisionalTools tools={provisional} watching={p?.enforcement === "observe"} />
+            ) : look === "simple" ? (
               <>
                 {/* The default stance covers every server on this toolbox, so it is changed in one place, not per card. */}
                 <div className="flex flex-wrap items-center gap-3">

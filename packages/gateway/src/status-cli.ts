@@ -7,7 +7,6 @@ import {
   policyDigest,
   queryAuditLog,
   TOOL_CHANGED_RULE,
-  runtimeStateIsLive,
   type AuditRecord
 } from "hmcp-core";
 import { loadGatewayConfig } from "./config.js";
@@ -102,13 +101,30 @@ export function gatewayStatus(configPath: string, now = Date.now()): GatewayStat
   if (existsSync(storePath)) {
     const store = new ApprovalStore(storePath);
     try {
+      /*
+       * Running is decided by `liveProcesses`, the judgement the console's
+       * live view uses, not by the one `runtime_state` row: that row is the
+       * last writer's and outlives it for a few seconds, so on its own it
+       * reported a gateway that had just exited as running. The row is still
+       * where the start time and policy digest live, so it is quoted when its
+       * process is one of the running ones; when only a twin process is
+       * running, its pid is reported and what it loaded is left unknown.
+       */
       const state = store.runtimeState(component);
-      if (state) {
-        running = runtimeStateIsLive(state, now);
+      const live = store.liveProcesses(component, now);
+      running = live.length > 0;
+      if (state && live.some((p) => p.pid === state.pid)) {
         pid = state.pid;
         startedAt = state.started_at;
         lastSeen = state.last_seen;
-        if (running) policyCurrent = state.policy_digest === policyDigest(policy);
+        policyCurrent = state.policy_digest === policyDigest(policy);
+      } else if (running) {
+        pid = live[0]!.pid;
+        lastSeen = live[0]!.lastSeen;
+      } else if (state) {
+        pid = state.pid;
+        lastSeen = state.last_seen;
+        startedAt = state.started_at;
       }
       /*
        * A hosted gateway has one queue per tenant and no tenant of its own, so
@@ -226,7 +242,7 @@ export async function runStatusCommand(options: StatusCommandOptions): Promise<v
   row(
     "process",
     s.running
-      ? `running, pid ${s.pid}, started ${ago(s.startedAt!, now)}`
+      ? `running, pid ${s.pid}` + (s.startedAt !== null ? `, started ${ago(s.startedAt, now)}` : "")
       : s.lastSeen !== null
         ? `not running (last seen ${ago(s.lastSeen, now)})`
         : "not running (no gateway has started from this config yet)"

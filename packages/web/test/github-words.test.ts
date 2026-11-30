@@ -31,7 +31,7 @@ describe("review 3: no promise the toolbox doesn't keep", () => {
   it("says what a change will actually meet", () => {
     expect(changesLine({ kind: "waits", posture: "approve-writes", preApproved: false })).toBe("Each change waits for you to say yes.");
     expect(changesLine({ kind: "refused", posture: "read-only", preApproved: false })).toBe(
-      "Changes will be refused while your stance is “Only let it look”; switch to “Ask before changes” to allow them with approval."
+      "Changes will be refused while the toolbox is set to “Only let it look”; switch to “Ask before changes” to allow them with approval."
     );
     expect(changesLine({ kind: "refused", posture: "locked", preApproved: false })).toMatch(/“Lock everything”/);
     expect(changesLine({ kind: "observe", posture: "approve-writes", preApproved: false })).toBe(

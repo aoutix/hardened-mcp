@@ -348,7 +348,7 @@ describe("health and app words", () => {
         ],
         true
       )
-    ).toEqual({ text: "3 of 4 servers working", fix: "Github", tone: "bad" });
+    ).toEqual({ text: "3 of 4 servers working", fix: "GitHub", tone: "bad" });
     expect(healthLine([{ name: "a", state: "connected" }, { name: "b", state: "connected" }], true)).toEqual({ text: "All 2 servers working", fix: null, tone: "ok" });
     expect(healthLine([{ name: "a", state: "connected" }], false)).toBeNull();
   });

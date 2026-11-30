@@ -1,3 +1,4 @@
+import type { ConnectAppConnected } from "../../api/connect";
 import type { AddServerActivity, CatalogEntry, ConsoleSettings, InstallResponse, Runtime, StartStep } from "../../api/onboarding";
 
 /*
@@ -6,7 +7,12 @@ import type { AddServerActivity, CatalogEntry, ConsoleSettings, InstallResponse,
  * just-added server came from.
  */
 
-export const STEPS: readonly StartStep[] = ["welcome", "computer", "server", "app", "try", "protect", "done"];
+/*
+ * The app comes before the server: connecting it brings in the servers it
+ * already has, so most people never need the server step. It stays for
+ * someone whose app has none yet, or who wants more.
+ */
+export const STEPS: readonly StartStep[] = ["welcome", "computer", "app", "server", "try", "protect", "done"];
 
 export const STEP_LABEL: Record<StartStep, string> = {
   welcome: "Welcome",
@@ -82,6 +88,45 @@ export function nextStep(step: StartStep): StartStep {
 
 export function prevStep(step: StartStep): StartStep {
   return STEPS[Math.max(STEPS.indexOf(step) - 1, 0)]!;
+}
+
+/**
+ * Where Continue or Skip goes. Two turns on the plain next step:
+ *
+ * - Connecting the app brought its servers in, so the server step is done
+ *   already and is passed over (Back still reaches it).
+ * - The app had no servers to bring in, so the person was sent to add one:
+ *   once that is done, the guide goes back to the app step to connect it.
+ */
+export function nextFrom(step: StartStep, done: readonly StartStep[], backToApp = false): StartStep {
+  if (step === "server" && backToApp) return "app";
+  const next = nextStep(step);
+  if (step === "app" && next === "server" && done.includes("server")) return nextStep("server");
+  return next;
+}
+
+/** Whether a one-click connect brought servers into the toolbox, so the server step counts as done. */
+export function broughtServers(r: Pick<ConnectAppConnected, "imported" | "takenOut">): boolean {
+  return r.imported.length + r.takenOut.length > 0;
+}
+
+/** Mark a step done without moving (the server step, once connecting brought servers in). */
+export function markDone(o: Onboarding, step: StartStep): Onboarding {
+  return o.done.includes(step) ? o : { ...o, done: [...o.done, step] };
+}
+
+/** Undo that mark: Undo took the servers back out. */
+export function unmarkDone(o: Onboarding, step: StartStep): Onboarding {
+  return o.done.includes(step) ? { ...o, done: o.done.filter((d) => d !== step) } : o;
+}
+
+/**
+ * After an Undo, the server step stays done only while the toolbox still has
+ * servers, as the console reports them: worked out from what is there, not
+ * from a note of who marked it, so it holds across a reload of the guide.
+ */
+export function afterUndo(o: Onboarding, serversLeft: number): Onboarding {
+  return serversLeft > 0 ? o : unmarkDone(o, "server");
 }
 
 /** Move to `to`; `completed` marks the step being left as done (Skip doesn't). */
@@ -192,7 +237,7 @@ export function withPending(added: InstallResponse[], pending: InstallResponse |
  * without it (Continue, Skip, the step list). The save's toolbox becomes the
  * one later steps use: the app step connects to it and the protect step turns
  * protection on for it. Leaving without Done used to count the server but keep
- * no toolbox, so step 4 said "Add a server first" in a loop (UT1 N1).
+ * no toolbox, so the app step said "Add a server first" in a loop (UT1 N1).
  */
 export function settleAdd(
   known: { added: InstallResponse[]; gatewayId: string | null },

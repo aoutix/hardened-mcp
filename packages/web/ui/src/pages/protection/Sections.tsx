@@ -164,7 +164,7 @@ export function StanceSection({ p }: { p: P }) {
   return (
     <Section
       id="stance"
-      title="Default stance"
+      title="How careful the toolbox is"
       intro="What happens to a call that none of your rules mention. Rules always come first."
     >
       <SettingRow
@@ -179,7 +179,7 @@ export function StanceSection({ p }: { p: P }) {
         wide
       >
         <Choices
-          label="Default stance"
+          label="How careful the toolbox is"
           columns={3}
           value={mode.value}
           onChange={(v) => void mode.choose(v)}

@@ -1,6 +1,7 @@
 import type { AuditRecord } from "../../api";
 import type { IconName } from "../../kit";
 import { VERDICT_KIND, ruleTitle } from "../../copy";
+import { serverName } from "../../lib/server-name";
 import type { Nav } from "../../router";
 
 /**
@@ -160,6 +161,10 @@ const EVENTS: Record<string, { title: string; icon: IconName }> = {
   "connect.apply": { title: "AI app connected", icon: "plug" },
   "connect.attach": { title: "AI app connected", icon: "plug" },
   "connect.revert": { title: "AI app connection undone", icon: "plug" },
+  "connect.import": { title: "Servers brought in from an AI app", icon: "plug" },
+  "connect.import.undo": { title: "Servers given back to an AI app", icon: "plug" },
+  "connect.app": { title: "AI app connected in one click", icon: "plug" },
+  "connect.app.undo": { title: "One-click connection undone", icon: "plug" },
   "connect.create": { title: "Toolbox created", icon: "server" },
   "gateway.setting": { title: "Toolbox setting changed", icon: "settings" },
   "gateway.file-edit": { title: "Toolbox settings file edited", icon: "file" },
@@ -171,6 +176,53 @@ const EVENTS: Record<string, { title: string; icon: IconName }> = {
   "gateway.process.start": { title: "Toolbox started", icon: "play" },
   "gateway.process.stop": { title: "Toolbox stopped", icon: "stop" }
 };
+
+/*
+ * What an app calls itself when it connects (`clientInfo.name`), for the names
+ * known to belong to an app. Anything else is shown as the app sent it. A Map,
+ * not an object, so a name like "constructor" is not looked up on a prototype.
+ *
+ * `claude-ai` is "Claude", not "Claude Desktop": Claude on the web and on a
+ * phone may connect under the same name.
+ */
+const KNOWN_APPS: ReadonlyMap<string, string> = new Map([
+  ["claude-ai", "Claude"],
+  ["claude-code", "Claude Code"]
+]);
+
+/**
+ * The app that made a call, by the name it gave itself, or null when the
+ * record has none (older records, and records that are not about a call).
+ * Unchecked: any program can send any name, so this is only ever shown.
+ */
+export function appLabel(client: AuditRecord["client"]): string | null {
+  if (!client || typeof client.name !== "string" || client.name === "") return null;
+  return KNOWN_APPS.get(client.name) ?? client.name;
+}
+
+/**
+ * Who made a call, for the "who" line: always "Your AI app", with the app's
+ * own claim after it in brackets. The claim never stands alone, so an app
+ * that calls itself "You" or "The toolbox" cannot pass for the person or the
+ * console. A known name reads as it is; anything else is quoted as sent.
+ */
+export function appWho(client: AuditRecord["client"]): string {
+  const label = appLabel(client);
+  if (!label || !client) return "Your AI app";
+  if (KNOWN_APPS.has(client.name)) return `Your AI app (calls itself ${label})`;
+  // Quotes, brackets and the row's "·" separator are the row's own punctuation: a
+  // name carrying them could close the quote and add parts that look like the row's.
+  const quoted = label.replace(/["“”]/g, "'").replace(/[()·•]/g, " ").replace(/\s+/g, " ").trim();
+  return `Your AI app (calls itself "${quoted}")`;
+}
+
+/** "Claude — claude-ai 0.12.3": the friendly name, then exactly what the app sent. */
+export function appAsReported(client: AuditRecord["client"]): string | null {
+  const label = appLabel(client);
+  if (!label || !client) return null;
+  const sent = client.version ? `${client.name} ${client.version}` : client.name;
+  return label === client.name ? sent : `${label} — ${sent}`;
+}
 
 /** The app a connect record names, from the scope it recorded. */
 function appOfScope(scope: unknown): string | null {
@@ -198,19 +250,74 @@ function upstreamOf(args: Record<string, unknown>): string | null {
   return typeof args["name"] === "string" ? (args["name"] as string) : null;
 }
 
+/** "1 server", "2 servers". */
+const servers = (n: number) => `${n} ${n === 1 ? "server" : "servers"}`;
+
+/**
+ * The servers a `connect.import` record says came in, by name: the name the
+ * app knew it by for an extension ("Figma", kept in the record), and
+ * `nameOf`'s name for the rest.
+ */
+function importedNames(args: Record<string, unknown>, nameOf: (id: string) => string): string[] {
+  const list = Array.isArray(args["imported"]) ? (args["imported"] as unknown[]) : [];
+  return list.flatMap((i) => {
+    const item = (i ?? {}) as { name?: unknown; upstream?: unknown; source?: unknown };
+    if (item.source === "extension" && typeof item.name === "string" && item.name) return [item.name];
+    if (typeof item.upstream === "string" && item.upstream) return [nameOf(item.upstream)];
+    return typeof item.name === "string" && item.name ? [item.name] : [];
+  });
+}
+
+/** "Brought Figma into your toolbox", or "Brought 3 servers into your toolbox: A, B, C", at most three named. */
+function broughtTitle(names: readonly string[]): string {
+  if (names.length === 1) return `Brought ${names[0]} into your toolbox`;
+  const shown = names.slice(0, 3).join(", ") + (names.length > 3 ? ` and ${names.length - 3} more` : "");
+  return `Brought ${servers(names.length)} into your toolbox: ${shown}`;
+}
+
 /**
  * The plain title of a non-call entry, or null for a tool call. Where the
  * record says which app or server it was about, the title names it:
- * "Connected Claude Desktop", "Added filesystem", "Added 16 ready-made rules".
+ * "Connected Claude Desktop to Main", "Brought Figma into your toolbox",
+ * "Added Files on this computer", "Added 16 ready-made rules".
+ * A server the record names only by id gets `nameOf`'s name for it ("Removed GitHub").
+ * A toolbox is named by `toolboxOf`, which names only the toolbox whose log this is.
  */
-export function eventOf(r: AuditRecord): { title: string; icon: IconName } | null {
+export function eventOf(
+  r: AuditRecord,
+  nameOf: (id: string) => string = (id) => serverName(id),
+  toolboxOf: (registryId: string) => string | null = () => null
+): { title: string; icon: IconName } | null {
   const known = EVENTS[r.rule_id];
   const args = (r.args_redacted ?? {}) as Record<string, unknown>;
   if (known) {
     const app = appOfScope(args["scope"]);
-    const server = typeof args["display_name"] === "string" && args["display_name"] ? (args["display_name"] as string) : upstreamOf(args);
-    if ((r.rule_id === "connect.apply" || r.rule_id === "connect.attach") && app) return { ...known, title: `Connected ${app}` };
+    const id = upstreamOf(args);
+    const server = typeof args["display_name"] === "string" && args["display_name"] ? (args["display_name"] as string) : id && nameOf(id);
+    const toolbox = typeof args["registry_id"] === "string" ? toolboxOf(args["registry_id"]) : null;
+    if ((r.rule_id === "connect.apply" || r.rule_id === "connect.attach") && app) {
+      return { ...known, title: `Connected ${app}${toolbox ? ` to ${toolbox}` : ""}` };
+    }
     if (r.rule_id === "connect.revert" && app) return { ...known, title: `Undid the connection to ${app}` };
+    if (r.rule_id === "connect.app" && app) {
+      // Records from before `connected_here` say neither, so neither is claimed.
+      if (args["connected_here"] === true) return { ...known, title: `Connected ${app} in one click` };
+      if (args["connected_here"] === false) return { ...known, title: `Connected ${app} again in one click (it was already connected)` };
+      return { ...known, title: `Used one click on ${app}` };
+    }
+    if (r.rule_id === "connect.app.undo" && app) return { ...known, title: `Undid connecting ${app} in one click` };
+    if (r.rule_id === "connect.import") {
+      const names = importedNames(args, nameOf);
+      if (names.length > 0) return { ...known, title: broughtTitle(names) };
+      const out = Array.isArray(args["taken_out"]) ? args["taken_out"].length : 0;
+      if (out > 0 && app) return { ...known, title: `Took ${servers(out)} your toolbox already had out of ${app}` };
+    }
+    if (r.rule_id === "connect.import.undo") {
+      const restored = Array.isArray(args["restored"]) ? args["restored"].length : 0;
+      const removed = Array.isArray(args["removed"]) ? args["removed"].length : 0;
+      if (restored > 0 && app) return { ...known, title: `Put ${servers(restored)} back in ${app}` };
+      if (restored === 0 && removed > 0) return { ...known, title: `Took ${servers(removed)} out of your toolbox` };
+    }
     if (r.rule_id === "gateway.upstream.add" && server) return { ...known, title: `Added ${server}` };
     if (r.rule_id === "gateway.upstream.update" && server) return { ...known, title: `Changed ${server}` };
     if (r.rule_id === "gateway.upstream.remove" && server) return { ...known, title: `Removed ${server}` };
@@ -252,6 +359,17 @@ export function decidedByRecord(r: AuditRecord): string {
   return refusedByYou(r) ? "You said no" : decidedBy(r.rule_id);
 }
 
+/**
+ * What decided a call, for the grey line under it, after the time and who
+ * asked. A call no rule matched was decided by the toolbox's setting for how
+ * careful to be; its name alone ("· How careful the toolbox is") read like a
+ * second heading, so the line says what it did.
+ */
+export function decidedByLine(r: AuditRecord): string {
+  if (!refusedByYou(r) && r.rule_id === "defaults.mode") return "decided by how careful the toolbox is";
+  return decidedByRecord(r);
+}
+
 /** The verb for a call, from what happened to it. */
 export function callVerb(r: AuditRecord): string {
   if (r.rule_id === "gateway.unknown-tool") return "Asked for a tool that doesn't exist:";
@@ -290,6 +408,7 @@ const CSV_COLUMNS: readonly (keyof AuditRecord)[] = [
   "tool",
   "effect",
   "actor",
+  "client",
   "component",
   "tenant",
   "rule_id",

@@ -45,7 +45,7 @@ export const VERDICT_KIND: Record<string, string> = {
   "tenant.on_mismatch": "Wrong customer",
   "tenant.required": "No customer named",
   "defaults.on_unclassified": "Tool not labelled yet",
-  "defaults.mode": "Default stance",
+  "defaults.mode": "How careful the toolbox is",
   "gateway.unknown-tool": "Unknown tool",
   rule: "A rule you set"
 };
@@ -102,7 +102,7 @@ export interface GlossaryEntry {
  */
 export const GLOSSARY = {
   gateway: {
-    plain: "Gateway",
+    plain: "Toolbox",
     technical: "gateway",
     explain:
       "The technical name for your toolbox: the checkpoint between your AI app and the tools it uses. Every tool call passes through it, and it decides whether the call runs, waits for you, or is blocked."
@@ -174,9 +174,10 @@ export const GLOSSARY = {
     explain: "Hides a tool from your AI app and blocks every call to it, even in watch-only mode. Turn it back on at any time."
   },
   defaultStance: {
-    plain: "Default stance",
+    plain: "How careful the toolbox is",
     technical: "defaults.mode",
-    explain: "What happens to a call that no rule mentions: let reading tools run, ask before changes, or block everything."
+    explain:
+      "What happens to a call that no rule mentions: “Only let it look” lets reading tools run, “Ask before changes” holds changes for you, and “Lock everything” blocks it all."
   },
   unknownTools: {
     plain: "Tools not labelled yet",
@@ -249,9 +250,9 @@ export const GLOSSARY = {
     explain: "The first rule that matches the tool decides: runs freely, asks you first, or blocked."
   },
   step6Stance: {
-    plain: "6. Default stance",
+    plain: "6. How careful is the toolbox?",
     technical: "defaults.mode",
-    explain: "If nothing else answered, the default stance decides."
+    explain: "If nothing else answered, it comes down to how careful the toolbox is set to be."
   },
 
   /* Safety check rules. */

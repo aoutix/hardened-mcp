@@ -1,5 +1,6 @@
-import { runtimeStateIsLive, toolSurface, type ToolSurfaceEntry } from "hmcp-core";
+import { toolSurface, type ToolSurfaceEntry } from "hmcp-core";
 import { scopedFor, scopeFor, storeFor, type LoadedServer } from "./server.js";
+import { provisionalFor, type ProvisionalTool } from "./provisional-tools.js";
 
 /**
  * A gateway's tool surface, as this console can know it.
@@ -24,6 +25,14 @@ export interface ToolSurfaceView {
   readonly publishedAt: number | null;
   /** True when no gateway has ever published for this component. */
   readonly neverPublished: boolean;
+  /**
+   * What the toolbox's servers offered when they were tested on the way in,
+   * shown read-only until the toolbox runs. Never part of `entries`, so no
+   * switch or rule can name a tool from it; empty once the toolbox is live,
+   * for any server changed since it was tested, and for a test older than
+   * the last list the toolbox published.
+   */
+  readonly provisional: readonly ProvisionalTool[];
 }
 
 export const EMPTY_SURFACE: ToolSurfaceView = {
@@ -31,7 +40,8 @@ export const EMPTY_SURFACE: ToolSurfaceView = {
   live: false,
   stale: false,
   publishedAt: null,
-  neverPublished: true
+  neverPublished: true,
+  provisional: []
 };
 
 /**
@@ -40,18 +50,27 @@ export const EMPTY_SURFACE: ToolSurfaceView = {
  * The inventory itself is process-wide — every tenant of one gateway is offered
  * the same upstream tools — so the tenant only ever subtracts here.
  *
- * Rows are trusted only when the live `runtime_state` row names the same pid
- * that wrote them. Two gateways sharing a component — a dev and a staging
- * process on one box, both on the default store path — otherwise overwrite each
- * other, and a blend of two upstream sets is a surface nobody serves.
+ * Rows are trusted only when the process that wrote them is still running.
+ * Two gateways sharing a component — a dev and a staging process on one box,
+ * both on the default store path — otherwise overwrite each other, and a blend
+ * of two upstream sets is a surface nobody serves.
+ *
+ * Any running process of the component will do, not only the one that wrote
+ * `runtime_state` last. An AI app that starts every server twice runs one
+ * toolbox as two processes, and when one reloads its policy it becomes the
+ * last writer while the other's list stays the one published: checking only
+ * the last writer showed a toolbox in use as one that had never run.
  */
-export function toolSurfaceFor(server: LoadedServer, tenant: string): ToolSurfaceView {
+export function toolSurfaceFor(server: LoadedServer, tenant: string, registryPath?: string): ToolSurfaceView {
   const store = storeFor(server);
   const rows = store.inventory(server.component);
-  if (rows.length === 0) return EMPTY_SURFACE;
+  // Read only where the caller names the console's list (the provisional lists live beside it).
+  const provisional = (live: boolean, publishedAt: number | null) =>
+    live || registryPath === undefined ? [] : provisionalFor(registryPath, server, publishedAt);
+  if (rows.length === 0) return { ...EMPTY_SURFACE, provisional: provisional(false, null) };
 
-  const announced = store.runtimeState(server.component);
-  const live = announced !== undefined && runtimeStateIsLive(announced) && announced.pid === rows[0]!.pid;
+  const publisher = rows[0]!.pid;
+  const live = store.liveProcesses(server.component).some((p) => p.pid === publisher);
   const entries = toolSurface(rows, scopedFor(server, tenant).listDisabledTools());
 
   return {
@@ -59,7 +78,8 @@ export function toolSurfaceFor(server: LoadedServer, tenant: string): ToolSurfac
     live,
     stale: !live,
     publishedAt: rows[0]!.discovered_at,
-    neverPublished: false
+    neverPublished: false,
+    provisional: provisional(live, rows[0]!.discovered_at)
   };
 }
 

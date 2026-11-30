@@ -1,12 +1,13 @@
 import type { ToolProtection } from "../../api";
 import { STANCE, type Stance } from "../../copy";
+import { serverName } from "../../lib/server-name";
 import { toolWords } from "../approvals/plain";
 import { bucketOf, effectOf, flagsOf, outsideLimits, preApproved, type FlagKey, type ToolFlag } from "./model";
 
 /**
  * The words for the Tools page's simple view, as plain functions.
  *
- * The detailed list says one fact per tool, so a server whose stance blocks
+ * The detailed list says one fact per tool, so a server whose setting blocks
  * everything shows the same red pill twenty-seven times, and a reader has to
  * work out for themselves that it is one decision. This view says that
  * decision once per server, then sorts the tools by what they do, so the
@@ -288,7 +289,7 @@ export function groupFlags(tools: ToolProtection[], changed: ReadonlySet<string>
 /* ------------------------------------------------------- the why sentence */
 
 export interface WhyContext extends StatusContext {
-  /** The default stance, or null when the page doesn't know it. */
+  /** How careful the toolbox is (`defaults.mode`), or null when the page doesn't know it. */
   stance: Stance | null;
 }
 
@@ -310,9 +311,9 @@ function because(tools: ToolProtection[], stance: Stance | null): string {
   const byStance = tools.filter((t) => t.verdict.ruleId === "defaults.mode").length;
   if (tenant === n) return ", because the toolbox needs to know which customer each call is for";
   if (tenant > 0) return ", because of the customer check and your other settings";
-  if (byStance === n) return stance ? `, because your default stance is “${STANCE[stance].label}”` : ", because of your default stance";
+  if (byStance === n) return stance ? `, because the toolbox is set to “${STANCE[stance].label}”` : ", because of how careful the toolbox is set to be";
   if (byStance === 0) return " by rules in your protection settings";
-  return ", because of your default stance and your rules";
+  return ", because of your rules and how careful the toolbox is";
 }
 
 /** The one rule for what a call outside these tools' limits gets, when they agree. */
@@ -448,7 +449,10 @@ export interface SimpleGroup {
 }
 
 export interface SimpleServer {
+  /** The server's id, as the tool names and settings use it. */
   name: string;
+  /** The server's name as a person reads it ("GitHub"), for the heading and the sentence. */
+  label: string;
   /** Empty for a configured server that hasn't listed any tools. */
   why: string;
   groups: SimpleGroup[];
@@ -467,7 +471,8 @@ export function simpleView(
   query: string,
   ctx: WhyContext,
   configured: readonly string[] = [],
-  changed: ReadonlySet<string> = new Set()
+  changed: ReadonlySet<string> = new Set(),
+  nameOf: (id: string) => string = (id) => serverName(id)
 ): SimpleServer[] {
   const searching = query.trim() !== "";
   const names = new Set(tools.map((t) => t.upstream));
@@ -476,7 +481,8 @@ export function simpleView(
     .sort((a, b) => a.localeCompare(b))
     .flatMap((name) => {
       const all = tools.filter((t) => t.upstream === name);
-      if (all.length === 0) return [{ name, why: "", groups: [] }];
+      const label = nameOf(name);
+      if (all.length === 0) return [{ name, label, why: "", groups: [] }];
       const found = all.filter((t) => matchesSearch(t, query)).sort((a, b) => a.name.localeCompare(b.name));
       if (found.length === 0) return [];
       const groups = groupTools(found).map((g) => {
@@ -491,6 +497,6 @@ export function simpleView(
           tools: g.tools
         };
       });
-      return [{ name, why: whySentence(name, all, ctx), groups }];
+      return [{ name, label, why: whySentence(label, all, ctx), groups }];
     });
 }

@@ -3,7 +3,8 @@ import type { AuditRecord, RedactionMeta } from "../../api";
 import { decisionLabel, effectLabel, outcomeLabel, OUTCOME, type Tone } from "../../copy";
 import { Button, CodeBlock, Drawer, EffectIcon, Help, Icon, Pill, VerdictPill, fmt, useToast } from "../../kit";
 import { intercept, pageHref, withQuery, type Nav } from "../../router";
-import { callVerb, copyText, decidedByRecord, eventOf, refusedByYou, watchOnlyNote } from "./model";
+import { useServerName, useToolboxName } from "../../shell/PageContext";
+import { appAsReported, callVerb, copyText, decidedByRecord, eventOf, refusedByYou, watchOnlyNote } from "./model";
 
 /**
  * Everything one log entry says, labelled.
@@ -25,9 +26,11 @@ export function RecordDrawer({
   redaction: RedactionMeta | null;
 }) {
   const toast = useToast();
+  const nameOf = useServerName();
+  const toolboxOf = useToolboxName();
   if (!record) return null;
   const r = record;
-  const event = eventOf(r);
+  const event = eventOf(r, nameOf, toolboxOf);
   // A call to a tool the toolbox doesn't have: nothing to run, not a block by protection (UT5 round 4).
   const noSuchTool = r.rule_id === "gateway.unknown-tool";
   const note = noSuchTool ? null : watchOnlyNote(r);
@@ -90,6 +93,15 @@ export function RecordDrawer({
           <Row label="Asked by">
             <span className="break-all">{r.actor}</span>
           </Row>
+          {appAsReported(r.client) && (
+            <Row label="App (as it reports itself)">
+              {/* Clipped: the text is the app's own, and must stay inside its row. */}
+              <span className="block overflow-hidden break-all">{appAsReported(r.client)}</span>
+              <span className="mt-0.5 block text-[12.5px] text-soft">
+                The name the app gave when it connected. Any app can give any name, so it is not checked.
+              </span>
+            </Row>
+          )}
           <Row label="Session">
             <Tech>{r.session}</Tech>
           </Row>

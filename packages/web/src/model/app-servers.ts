@@ -1,7 +1,19 @@
 import { homedir } from "node:os";
-import { resolve } from "node:path";
-import { SecretStore, expandPath, readRegistry } from "hmcp-core";
-import { importCandidates, readBackup, runsToolbox, scopeTargets, type ImportCandidate, type Scope, type ScopeTarget } from "hmcp-gateway";
+import { isAbsolute, resolve } from "node:path";
+import { SecretStore, expandPath, readRegistry, type RegistryEntry } from "hmcp-core";
+import {
+  importCandidates,
+  isRemote,
+  parseServers,
+  readBackup,
+  readClientConfig,
+  runsToolbox,
+  scopeTargets,
+  type AdoptBackup,
+  type ImportCandidate,
+  type Scope,
+  type ScopeTarget
+} from "hmcp-gateway";
 import { readLiveImportRecord } from "./import-record.js";
 
 /**
@@ -20,6 +32,8 @@ export interface AttachedTo {
   readonly gatewayId: string;
   readonly entryName: string;
   readonly configPath: string;
+  /** The id the app's undo record still names, when the toolbox was found by what the app runs under a new one. */
+  readonly staleId?: string;
 }
 
 export interface AppServer {
@@ -75,6 +89,47 @@ export function attachedTo(target: ScopeTarget, registryPath: string, at: { cwd:
   return state.kind === "console" ? state.attached : null;
 }
 
+/**
+ * The console's row for the toolbox an app's undo record names: the row with
+ * its `registry_id`, whatever kind it is, as before.
+ *
+ * When no row has that id any more -- a toolbox removed from the console and
+ * added again gets a new id, and older versions named rows differently -- the
+ * toolbox is still found by what the app really runs: the one toolbox row
+ * whose gateway.yaml the app's own entry (`gateway_entry_name`) starts with
+ * `-c`, given as a full path (one relative to the app's settings file says
+ * less about which file is meant). Strictly one: none, or two rows for the
+ * same file, finds nothing, and a record with no `registry_id` at all is left
+ * as it was.
+ *
+ * Reads the registry, so it throws when that can't be read.
+ */
+export function recordedToolbox(
+  backup: Pick<AdoptBackup, "registry_id" | "gateway_entry_name">,
+  registryPath: string,
+  at: { scope: Scope; cwd: string; home: string }
+): RegistryEntry | undefined {
+  if (!backup.registry_id) return undefined;
+  const rows = readRegistry(registryPath).servers;
+  const byId = rows.find((s) => s.id === backup.registry_id);
+  if (byId) return byId;
+  let value: string | undefined;
+  try {
+    const entry = parseServers(readClientConfig(at.scope, { cwd: at.cwd, home: at.home }).servers).servers.get(backup.gateway_entry_name);
+    if (entry && !isRemote(entry)) {
+      const i = entry.args.indexOf("-c");
+      value = i >= 0 ? entry.args[i + 1] : undefined;
+    }
+  } catch {
+    return undefined;
+  }
+  if (value === undefined || !isAbsolute(value)) return undefined;
+  const running = rows.filter(
+    (s) => s.kind === "gateway" && runsToolbox({ scope: at.scope, cwd: at.cwd, home: at.home }, backup.gateway_entry_name, resolve(expandPath(s.config_path)))
+  );
+  return running.length === 1 ? running[0] : undefined;
+}
+
 /** Which `ConnectionKind` this app's connection is, with the toolbox when it is one servers can be brought into. */
 export function connectionState(
   target: ScopeTarget,
@@ -91,16 +146,24 @@ export function connectionState(
   if (backup.generated.length > 0) return { kind: "adopt", attached: null };
   let row;
   try {
-    row = backup.registry_id ? readRegistry(registryPath).servers.find((s) => s.id === backup.registry_id && s.kind === "gateway") : undefined;
+    row = recordedToolbox(backup, registryPath, { scope: target.scope, cwd: at.cwd, home: at.home });
   } catch {
     row = undefined;
   }
-  if (!row) return { kind: "toolbox-missing", attached: null };
+  if (!row || row.kind !== "gateway") return { kind: "toolbox-missing", attached: null };
   const configPath = resolve(expandPath(row.config_path));
   if (!runsToolbox({ scope: target.scope, cwd: at.cwd, home: at.home }, backup.gateway_entry_name, configPath)) {
     return { kind: "entry-missing", attached: null };
   }
-  return { kind: "console", attached: { gatewayId: row.id, entryName: backup.gateway_entry_name, configPath } };
+  return {
+    kind: "console",
+    attached: {
+      gatewayId: row.id,
+      entryName: backup.gateway_entry_name,
+      configPath,
+      ...(backup.registry_id !== undefined && backup.registry_id !== row.id ? { staleId: backup.registry_id } : {})
+    }
+  };
 }
 
 /** One candidate as the browser may see it. */
@@ -153,7 +216,9 @@ export function appServersFor(scope: Scope, cwd: string, registryPath: string): 
   } catch {
     record = undefined;
   }
-  const items = record && record.gateway_id === attached?.gatewayId ? record.items : [];
+  // A record from before the toolbox's id changed names the old one, until a change here points it at the new one.
+  const ours = record !== undefined && attached !== null && (record.gateway_id === attached.gatewayId || record.gateway_id === attached.staleId);
+  const items = ours ? record!.items : [];
   return {
     attachedTo: attached ? { gatewayId: attached.gatewayId, entryName: attached.entryName } : null,
     connection: state.kind,

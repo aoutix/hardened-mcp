@@ -362,30 +362,63 @@ describe("Check it works", () => {
 describe("GitHub added from the catalog", () => {
   /*
    * The catalog names a pack only once a captured run of the real server has
-   * seen every tool in it (catalog.test.ts), and GitHub's has not been
-   * captured. So adding GitHub from the catalog writes no pack rules today;
-   * the switch above is what writes them, for the tools the server really
-   * lists. This pins that, so whoever adds the capture also adds the pack.
+   * seen every tool in it (catalog.test.ts). GitHub's hosted server has now
+   * been captured (fixtures/github.tools.json), so adding GitHub from the
+   * catalog writes the pack's rules. Looking stays the default: a new
+   * toolbox starts only watching, where "ask first" is recorded and not
+   * applied, so the full address would let changes run unasked until
+   * protection is on.
    */
-  it("doesn't name the GitHub pack yet, and the switch's rules are the ones the pack would give", async () => {
+  it("names the GitHub pack, starts only looking, and holds GitHub's current change tools", async () => {
     const draft = draftFromCatalog(catalogEntry("github")!, "hosted");
-    expect(draft.pack).toBeUndefined();
-    const materialized = materializeDraft(draft, { token: ["github_pat_", "A".repeat(40)].join(""), access: "" });
-    expect(materialized.packId).toBeUndefined();
+    expect(draft.pack).toBe("github");
+    const materialized = materializeDraft(draft, { token: ["github_pat_", "A".repeat(40)].join("") });
+    expect(materialized.packId).toBe("github");
+    expect(JSON.stringify(materialized)).toContain("https://api.githubcopilot.com/mcp/readonly");
+    const local = materializeDraft(draftFromCatalog(catalogEntry("github")!, "local"), { token: ["github_pat_", "A".repeat(40)].join("") });
+    expect(JSON.stringify(local)).toMatch(/"GITHUB_READ_ONLY":"true"/);
 
     const pack = await packRulesFor({
       packId: "github",
       upstreamName: "github",
       namespace: true,
-      toolNames: ["get_file_contents", "create_or_update_file", "push_files", "merge_pull_request"],
+      toolNames: ["get_file_contents", "issue_read", "run_secret_scanning", "issue_write", "create_or_update_file", "push_files", "delete_file", "merge_pull_request"],
       within: undefined
     });
-    expect(Object.fromEntries(pack!.rules.map((r) => [r.match, r.decision]))).toEqual({
-      github__get_file_contents: "allow",
-      github__create_or_update_file: "approve",
-      github__push_files: "approve",
-      github__merge_pull_request: "approve"
+    expect(Object.fromEntries(pack!.rules.map((r) => [r.match, [r.effect, r.decision]]))).toEqual({
+      github__get_file_contents: ["read", "allow"],
+      github__issue_read: ["read", "allow"],
+      // Marked read-only by GitHub, but it sends content out and can bring
+      // found secrets back, so it asks first.
+      github__run_secret_scanning: ["write", "approve"],
+      github__issue_write: ["write", "approve"],
+      github__create_or_update_file: ["write", "approve"],
+      github__push_files: ["write", "approve"],
+      github__delete_file: ["destructive", "approve"],
+      github__merge_pull_request: ["destructive", "approve"]
     });
+  });
+
+  it("puts every tool GitHub's recorded run lists in the pack, and calls a tool a read only where GitHub does", async () => {
+    // The pack can't drift from the server again unnoticed: a tool GitHub
+    // adds shows up here as missing, and a change tool listed as a read fails.
+    const fixture = JSON.parse(
+      readFileSync(join(fileURLToPath(new URL("../../gateway/catalog/fixtures/github.tools.json", import.meta.url))), "utf8")
+    ) as { tools: { name: string; annotations?: { readOnlyHint?: boolean } }[] };
+    const pack = await packRulesFor({
+      packId: "github",
+      upstreamName: "github",
+      namespace: false,
+      toolNames: fixture.tools.map((t) => t.name),
+      within: undefined
+    });
+    const byName = new Map(pack!.rules.map((r) => [r.match, r]));
+    for (const t of fixture.tools) {
+      const rule = byName.get(t.name);
+      expect(rule, t.name).toBeDefined();
+      if (rule!.effect === "read") expect(t.annotations?.readOnlyHint, `${t.name} is a read in the pack`).toBe(true);
+      else expect(rule!.decision, t.name).toBe("approve");
+    }
   });
 });
 

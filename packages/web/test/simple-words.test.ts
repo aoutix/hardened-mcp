@@ -288,13 +288,13 @@ describe("warning flags on a group line (item 2)", () => {
 describe("the sentence on why a server's tools are as they are", () => {
   it("says a locked stance once, and names the tool it isn't sure about as the exception", () => {
     const tools = [...many(20, "get", "read", "deny"), ...many(7, "make", "write", "deny")];
-    expect(whySentence("github", tools, locked)).toBe("Everything from github is blocked, because your default stance is “Lock everything”.");
+    expect(whySentence("github", tools, locked)).toBe("Everything from github is blocked, because the toolbox is set to “Lock everything”.");
     expect(whySentence("github", [...tools, tool("github__mystery", null, "approve")], locked)).toBe(
-      "Apart from the one tool we're not sure about, everything from github is blocked, because your default stance is “Lock everything”."
+      "Apart from the one tool we're not sure about, everything from github is blocked, because the toolbox is set to “Lock everything”."
     );
     // A tool that is blocked anyway, or turned off, doesn't contradict "everything is blocked".
     expect(whySentence("github", [...tools, tool("github__mystery", null, "deny"), off("github__old")], locked)).toBe(
-      "Everything from github is blocked, because your default stance is “Lock everything”."
+      "Everything from github is blocked, because the toolbox is set to “Lock everything”."
     );
   });
 
@@ -356,7 +356,25 @@ describe("the simple view as a whole", () => {
       ["Makes changes", "1 tool", "Blocked"],
       ["We're not sure what it does", "1 tool", "We're not sure what this does, so it asks you first"]
     ]);
-    expect(view[1]!.why).toBe("notes can look at things freely.");
+    expect(view[1]!.why).toBe("Notes can look at things freely.");
+  });
+
+  it("heads each server with the name a person knows it by, keeping the id", () => {
+    const view = simpleView(tools, "", locked, [], new Set(), (id) => (id === "github" ? "GitHub" : `${id}!`));
+    expect(view.map((s) => [s.name, s.label])).toEqual([
+      ["github", "GitHub"],
+      ["notes", "notes!"]
+    ]);
+    expect(view[0]!.why).toContain("everything from GitHub is blocked");
+    // Without names from the toolbox, the id is made readable.
+    expect(simpleView(tools, "", locked).map((s) => s.label)).toEqual(["GitHub", "Notes"]);
+  });
+
+  it("says why in terms of how careful the toolbox is, by its option names", () => {
+    const tools2 = [tool("a", "read", "deny"), tool("b", "write", "deny")];
+    expect(whySentence("GitHub", tools2, { stance: null, observe: false })).toBe(
+      "Everything from GitHub is blocked, because of how careful the toolbox is set to be."
+    );
   });
 
   it("adds a configured server that has listed no tools, but not while searching", () => {
@@ -378,7 +396,7 @@ describe("the simple view as a whole", () => {
     expect(simpleView(tools, "nothing like this", locked)).toEqual([]);
     // The sentence still describes the whole server, not just what the search found.
     expect(simpleView(tools, "get commit", locked)[0]!.why).toBe(
-      "Apart from the one tool we're not sure about, everything from github is blocked, because your default stance is “Lock everything”."
+      "Apart from the one tool we're not sure about, everything from GitHub is blocked, because the toolbox is set to “Lock everything”."
     );
   });
 

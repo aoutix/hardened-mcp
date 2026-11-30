@@ -174,8 +174,8 @@ export function RulesSection({
             )
           }
         >
-          Every call is decided by the default stance above. Add a rule to treat
-          some tools differently.
+          Every call is decided by how careful the toolbox is, set above. Add a
+          rule to treat some tools differently.
         </EmptyState>
       ) : (
         <ol
@@ -458,7 +458,7 @@ function RuleOpDialog({
       width={600}
       description={
         body.op === "delete"
-          ? "The rule is removed from the settings file. Tools it decided fall through to the next matching rule, or to the default stance."
+          ? "The rule is removed from the settings file. Tools it decided fall through to the next matching rule, or to how careful the toolbox is."
           : "Rules are checked from the top, so moving one can change which rule decides a tool."
       }
       footer={
@@ -839,7 +839,7 @@ function RuleEditor({
           <Field
             label="What these tools do"
             technical="effect"
-            help="Labels the matching tools. The label decides how the default stance and your safety check treat them."
+            help="Labels the matching tools. How careful the toolbox is, and your safety check, both go by this label."
             optional
           >
             <Select<"" | Effect>

@@ -7,7 +7,58 @@ Versions follow [semver](https://semver.org/), with the pre-1.0 caveat that a
 `0.x` minor bump may change behaviour where a security finding requires it —
 each one is listed under **Changed** with what to do about it.
 
-## [0.2.2] - unreleased
+## [0.2.3] - unreleased
+
+### Added
+
+- **Connect your AI app in one click.** Connections and the setup guide now
+  open with a card for each AI app on this computer (Claude Desktop, Claude
+  Code, ChatGPT desktop & Codex, Cursor, VS Code and others). Each card says
+  which of the app's MCP servers will move behind your toolbox and which
+  stay, and why. One click makes a toolbox if you have none, moves the
+  servers that pass a test, takes them out of the app, and shows what moved,
+  what stayed, any web address it allowed, and what isn't recorded. No
+  project folder and no adding servers by hand. Running it again is safe.
+- **What one click may allow by itself is narrow.** Only a server's own plain
+  `https://` address. A wildcard, an IP address, a local name, or a toolbox
+  that already reaches your local network waits for your OK. A second app
+  must confirm before joining a toolbox that holds another app's servers and
+  keys.
+- **Undo connecting X** puts the app back as it was and reverses only what
+  that click did. It removes a toolbox only if the click made it, nothing
+  else uses it and you haven't changed it. It stays on the app's card after
+  a reload.
+- **Tools show straight after connecting**, from the test, read-only until
+  the app restarts and the live list arrives.
+- **Activity names the app that made each call**, as the app reports itself:
+  "Your AI app (calls itself Claude)". The name is not checked and never
+  decides anything. Records gain an optional `client` field (see
+  `docs/AUDIT-FORMAT.md`); older logs still verify.
+- The GitHub server's rules now cover the tools GitHub's hosted server really
+  offers (from a recorded run): its 27 reads run, the other 19 ask first
+  (deleting a file and merging are marked as not undoable), and the GitHub
+  card starts read-only.
+
+### Changed
+
+- **One set of plain words across the console:** toolbox, server, app, and
+  "How careful the toolbox is". Servers are named the way people know them
+  ("GitHub", "Figma"), including ones brought in from Claude Desktop
+  extensions.
+- A toolbox with no label is named after itself ("Main"), not its file path.
+- A toolbox whose id changed (removed and added again) is still recognised
+  by the folder the app runs, so Connect and every Undo keep working.
+- When an AI app starts the same toolbox twice (Claude Desktop does), the
+  tool list stays live while either copy runs, and a stopped toolbox is
+  never shown as running.
+- "Also record what Claude Code does by itself" starts unticked, and says
+  plainly what it does while the toolbox only watches and once it protects.
+
+**What to do:** nothing is required. To use the one-click connect, open the
+console (`npx hardened-mcp`), go to Connections and pick your app. An app you
+connected with an earlier version keeps working.
+
+## [0.2.2] - 2026-11-29
 
 ### Changed
 

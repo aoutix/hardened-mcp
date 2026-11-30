@@ -4,8 +4,11 @@
 # https://api.githubcopilot.com/mcp/ answers Streamable HTTP with a 401 and
 # OAuth metadata, but github.com offers no dynamic client registration, so the
 # hosted variant uses the same personal token as a Bearer header (documented).
-# `/readonly` restricts the hosted toolset to reading. No pack: no run with a
-# real token was possible, so the tool names are not verified.
+# `/readonly` restricts the hosted toolset to reading. The pack's tool names
+# come from a run with a real token (fixtures/github.tools.json, 2026-11-29).
+# Looking stays the default: a new toolbox starts only watching, where the
+# pack's "ask first" rules are recorded but not applied, so a server that can
+# make changes would make them unasked until protection is turned on.
 id: github
 name: GitHub
 category: developer
@@ -13,9 +16,10 @@ summary: Lets the AI read your GitHub code, issues and pull requests, and make c
 description: >-
   The AI can look through repositories, issues and pull requests that your key
   allows. The key you create below decides what it can reach: start with
-  read-only access to a few repositories. Once protection is on, anything that
-  changes GitHub asks you first. Your key is kept in the locked keys file, never in a settings
-  file.
+  read-only access to a few repositories. To let it make changes later, turn
+  protection on and switch it on from the GitHub card on Connections: every
+  change then asks you first. Your key is kept in the locked keys file, never
+  in a settings file.
 publisher: { name: GitHub, official: true }
 homepage: https://github.com/github/github-mcp-server
 registry_name: io.github.github/github-mcp-server
@@ -58,7 +62,7 @@ fields:
     default: readonly
     choices:
       - { value: readonly, label: "Only look (recommended to start)" }
-      - { value: "", label: "Look and make changes (each change asks you first)" }
+      - { value: "", label: "Look and make changes (each change asks you first once protection is on)" }
   - id: read_only
     kind: toggle
     label: Only let the AI look, not change anything
@@ -86,8 +90,8 @@ guide:
       **Repository permissions**) and set **Contents**, **Issues** and
       **Pull requests** to **Read-only**.
       (**Metadata** is set to read-only for you.) Leave everything else as
-      **No access**. If you later want the AI to open issues or pull requests,
-      come back and change those to **Read and write**.
+      **No access**. If you later want the AI to make changes, come back and
+      change those to **Read and write**.
   - title: Create and copy the key
     body: >-
       Scroll down and click **Generate token**. GitHub shows the key once: it
@@ -99,5 +103,6 @@ guide:
       not accepted**: check you copied all of it, then press **Replace the key**
       and paste it again.
       When it works, click **Save and turn on**.
+pack: github
 try_prompt: List my five most recently updated repositories and their open issues.
 keywords: [github, git, code, repository, issues, pull requests, pr]

@@ -5,6 +5,14 @@
 # Exact tool names only; `adopt` writes the ones that matched and reports the
 # rest.
 #
+# Names and read/change split from a recorded run of GitHub's hosted server
+# (catalog/fixtures/github.tools.json): a tool is a read here only where
+# GitHub itself marks it read-only, and one of those (run_secret_scanning)
+# is held anyway, below. GitHub folds several old tools into one
+# that takes a `method` (issue_write creates and updates; pull_request_read
+# gets a diff, files or reviews), so the names are not the ones older
+# servers used.
+#
 # A tool this pack does not name is not thereby allowed: it falls to the
 # posture and to `on_unclassified`, which holds it for a human.
 name: github
@@ -15,33 +23,56 @@ detect:
   - server-github
 
 tools:
+  get_commit: { effect: read, decision: allow }
   get_file_contents: { effect: read, decision: allow }
-  search_repositories: { effect: read, decision: allow }
-  search_code: { effect: read, decision: allow }
-  search_issues: { effect: read, decision: allow }
-  search_users: { effect: read, decision: allow }
+  get_label: { effect: read, decision: allow }
+  get_latest_release: { effect: read, decision: allow }
+  get_me: { effect: read, decision: allow }
+  get_release_by_tag: { effect: read, decision: allow }
+  get_tag: { effect: read, decision: allow }
+  get_team_members: { effect: read, decision: allow }
+  get_teams: { effect: read, decision: allow }
+  issue_read: { effect: read, decision: allow }
+  list_branches: { effect: read, decision: allow }
   list_commits: { effect: read, decision: allow }
+  list_issue_fields: { effect: read, decision: allow }
+  list_issue_types: { effect: read, decision: allow }
   list_issues: { effect: read, decision: allow }
   list_pull_requests: { effect: read, decision: allow }
-  get_issue: { effect: read, decision: allow }
-  get_pull_request: { effect: read, decision: allow }
-  get_pull_request_files: { effect: read, decision: allow }
-  get_pull_request_status: { effect: read, decision: allow }
-  get_pull_request_comments: { effect: read, decision: allow }
-  get_pull_request_reviews: { effect: read, decision: allow }
-  get_me: { effect: read, decision: allow }
+  list_releases: { effect: read, decision: allow }
+  list_repository_collaborators: { effect: read, decision: allow }
+  list_tags: { effect: read, decision: allow }
+  pull_request_read: { effect: read, decision: allow }
+  search_code: { effect: read, decision: allow }
+  search_commits: { effect: read, decision: allow }
+  search_issues: { effect: read, decision: allow }
+  search_pull_requests: { effect: read, decision: allow }
+  search_repositories: { effect: read, decision: allow }
+  search_users: { effect: read, decision: allow }
+  ui_get: { effect: read, decision: allow }
 
-  create_or_update_file: { effect: write, decision: approve }
-  push_files: { effect: write, decision: approve }
-  create_issue: { effect: write, decision: approve }
+  add_comment_to_pending_review: { effect: write, decision: approve }
   add_issue_comment: { effect: write, decision: approve }
-  update_issue: { effect: write, decision: approve }
-  create_pull_request: { effect: write, decision: approve }
-  create_pull_request_review: { effect: write, decision: approve }
-  update_pull_request_branch: { effect: write, decision: approve }
+  add_reply_to_pull_request_comment: { effect: write, decision: approve }
   create_branch: { effect: write, decision: approve }
+  create_or_update_file: { effect: write, decision: approve }
+  create_pull_request: { effect: write, decision: approve }
   create_repository: { effect: write, decision: approve }
   fork_repository: { effect: write, decision: approve }
+  issue_write: { effect: write, decision: approve }
+  pull_request_review_write: { effect: write, decision: approve }
+  push_files: { effect: write, decision: approve }
+  request_copilot_review: { effect: write, decision: approve }
+  sub_issue_write: { effect: write, decision: approve }
+  update_issue_comment: { effect: write, decision: approve }
+  update_pull_request: { effect: write, decision: approve }
+  update_pull_request_branch: { effect: write, decision: approve }
 
-  # Merging is not a write that can be taken back by writing again.
+  # GitHub marks it read-only, but it sends content to GitHub and can bring
+  # any secrets it finds back into the model's context, so it asks first.
+  run_secret_scanning: { effect: write, decision: approve }
+
+  # Neither can be taken back by writing again: a deleted file needs its
+  # history to recover, and a merge has already reached the target branch.
+  delete_file: { effect: destructive, decision: approve }
   merge_pull_request: { effect: destructive, decision: approve }

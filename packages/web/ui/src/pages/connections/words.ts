@@ -2,6 +2,7 @@ import { ApiError } from "../../api";
 import type { ConnectScope } from "../../api/connect";
 import type { UpstreamProblem } from "../../api/onboarding";
 import type { InjectionMode, Upstream } from "../../api/runtime";
+import { readableServerId } from "../../lib/server-name";
 
 /*
  * Plain words for what the connect engine and the gateway routes say.
@@ -49,7 +50,20 @@ export function plain(text: string): string {
   out = out.replace(/\ba (?=(?:gateway|policy)\.yaml\b)/g, "");
   out = out.replace(/(?<![\w/\\.-])gateway\.yaml\b/g, "the toolbox's settings file");
   out = out.replace(/(?<![\w/\\.-])policy\.yaml\b/g, "the protection settings file");
-  out = out.replace(/\bupstreams?\b/gi, (m) => (m.toLowerCase().endsWith("s") ? "servers" : "server"));
+  /*
+   * The console says server for upstream, toolbox for gateway and customer for
+   * tenant. Only the bare word changes. Anything that reads as code is left as
+   * it is: a dotted id (`gateway.upstream.add`, `tenant.required`), a query or
+   * key (`?tenant=<id>`, `tenant:acme`, `gateway:7777`), a quoted or
+   * backticked name ("tenant", `gateway`) and a relative path (gateway/x). A
+   * colon followed by a space ends a clause, so "a tenant: name one" changes.
+   */
+  // \u0002 marks a path set aside above: a word touching one is part of that path.
+  out = out.replace(/(?<![\w/\\.`?&$"'\u0002-])(upstream|gateway|tenant)(s?)(?![\w/\\\u0002-]|\.\w|=|`|:\S)/gi, (m, word: string, s: string) => {
+    const w = word.toLowerCase();
+    const plainWord = w === "upstream" ? `server${s}` : w === "gateway" ? (s ? "toolboxes" : "toolbox") : `customer${s}`;
+    return m[0] === m[0]!.toUpperCase() ? plainWord[0]!.toUpperCase() + plainWord.slice(1) : plainWord;
+  });
   out = out.replace(/\bSSRF protections\b/g, "network protections");
   out = out.replace(/\begress guard\b/g, "allowed addresses");
   out = out.replace(/\bwas not written by adopt\b/g, "was not made by the console");
@@ -126,7 +140,7 @@ export const isClaudeCode = (scope: ConnectScope) => scope === "project" || scop
 export function decidedByLabel(decidedBy: string): string {
   if (decidedBy === "on_injection") return "Hidden instructions found";
   if (decidedBy === "defaults.on_unclassified") return "Not labelled yet";
-  if (decidedBy === "defaults.mode") return "Default stance";
+  if (decidedBy === "defaults.mode") return "How careful the toolbox is";
   return "Ready-made rule";
 }
 
@@ -191,10 +205,9 @@ export const LIVE_STATE: Record<
   unknown: { label: "Not running yet", tone: "neutral" }
 };
 
-/** A server name as a person reads it: "brave_search" -> "Brave search". */
+/** A server name as a person reads it: "brave_search" -> "Brave search" (the shared rule in lib/server-name.ts). */
 export function shown(name: string): string {
-  const t = name.replace(/[_-]+/g, " ").trim();
-  return t ? t[0]!.toUpperCase() + t.slice(1) : name;
+  return readableServerId(name);
 }
 
 /**

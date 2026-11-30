@@ -169,8 +169,8 @@ function Sections() {
           <p className="display text-[34px]">Running</p>
           <p className="mt-1 text-[13px] text-on-hero-soft">Protecting · log intact · 0 changed tools</p>
           <div className="mt-5 flex gap-2">
-            <IconButton icon="pause" label="Stop gateway" variant="hero" />
-            <IconButton icon="refresh" label="Restart gateway" variant="hero" />
+            <IconButton icon="pause" label="Stop toolbox" variant="hero" />
+            <IconButton icon="refresh" label="Restart toolbox" variant="hero" />
           </div>
         </Card>
       </div>
@@ -229,8 +229,8 @@ function Sections() {
           <Banner tone="info" title="Restart needed">
             The toolbox reads this setting when it starts.
           </Banner>
-          <Banner tone="warn" title="Gateway not running" actions={<Button size="sm">Start gateway</Button>}>
-            Tool switches need a running gateway.
+          <Banner tone="warn" title="Toolbox not running" actions={<Button size="sm">Start toolbox</Button>}>
+            Tool switches need a running toolbox.
           </Banner>
           <Banner tone="danger" title="Watch-only mode. Nothing is being blocked." actions={<Button size="sm" variant="primary">Start protecting</Button>} />
           <Banner tone="ok" title="Log intact">
@@ -320,7 +320,7 @@ function Sections() {
         <Card title="Code block">
           <CodeBlock copy>{`{\n  "path": "/home/me/notes.txt",\n  "token": "[redacted:secret]"\n}`}</CodeBlock>
         </Card>
-        <Card title="Gateway log">
+        <Card title="Toolbox log">
           <LogView height={200} lines={Array.from({ length: 30 }, (_, i) => `12:0${i % 10}:1${i % 6} gateway: tools/call fs.read_file allow (${i})`)} />
         </Card>
       </div>

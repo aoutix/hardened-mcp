@@ -28,6 +28,22 @@ export interface Surface {
   injectionCount: number;
   hiddenCount: number;
   unclassifiedCount: number;
+  /**
+   * What the servers offered when they were tested on the way in, shown
+   * until the toolbox runs. Read-only: nothing can be switched or ruled on
+   * from it. Empty once the toolbox is live.
+   */
+  provisional?: ProvisionalTool[];
+}
+
+/** One tool a server offered when it was tested on the way into a toolbox. */
+export interface ProvisionalTool {
+  /** As the AI app will see it: <server>__<tool>. */
+  name: string;
+  upstream: string;
+  effect: "read" | "write" | "destructive" | "unknown";
+  verdict: "run" | "ask" | "blocked";
+  withheld?: string;
 }
 
 export interface ServerSummary {
@@ -39,8 +55,12 @@ export interface ServerSummary {
   component?: string;
   /** The upstream MCP servers this gateway is configured to front. */
   upstreams?: string[];
+  /** The catalog's name for each server it recognises, by id; see ui/src/lib/server-name.ts. */
+  displayNames?: Record<string, string>;
   /** `null` when nothing has been published — not zero, which would be a claim. */
   toolCount?: number | null;
+  /** Tools its servers offered when tested on the way in, before the toolbox has run. */
+  provisionalToolCount?: number;
   /** Which tenant `reach` describes, or null when a request must name one. */
   tenantScope?: string | null;
   tenantRequired?: boolean;
@@ -55,6 +75,8 @@ export interface ServerSummary {
   reach?: Reach | null;
   /** Whether a gateway process is announcing itself for this component. */
   running?: boolean;
+  /** Its gateway.yaml: a detail under the name, never the name itself. */
+  configPath?: string;
   auditPath?: string;
   /** Served since the route was written; the UI had no type for it. */
   storePath?: string;
@@ -304,6 +326,8 @@ export interface AuditRecord {
   actor: string;
   session: string;
   component: string;
+  /** The app that made the call, as it reports itself. Unchecked; absent on older records. */
+  client?: { name: string; version?: string };
   tool: string;
   effect: string | null;
   decision: "allow" | "approve" | "deny";
@@ -815,8 +839,11 @@ export const api = {
   session: (token: string) => call<{ ok: true }>("/api/v1/session", { method: "POST", body: JSON.stringify({ token }) }),
   redaction: () => call<RedactionMeta>("/api/v1/meta/redaction"),
   servers: () => call<ServerSummary[]>("/api/v1/servers"),
-  /** `added_at` is accepted for older callers; the server stamps its own. */
-  addServer: (entry: { id?: string; kind: "gateway"; label: string; config_path: string; component?: string; added_at?: string }) =>
+  /**
+   * `added_at` is accepted for older callers; the server stamps its own.
+   * Without a `label`, the server names it after the toolbox.
+   */
+  addServer: (entry: { id?: string; kind: "gateway"; label?: string; config_path: string; component?: string; added_at?: string }) =>
     call<{ id: string; component: string }>("/api/v1/servers", { method: "POST", body: JSON.stringify(entry) }),
   removeServer: (id: string) => call<{ removed: string }>(`/api/v1/servers/${enc(id)}`, { method: "DELETE" }),
   tenants: (id: string) => call<TenantInfo>(`/api/v1/servers/${enc(id)}/tenants`),

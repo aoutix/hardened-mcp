@@ -54,7 +54,7 @@ export function changesLine(state: ChangeState | null): string {
       line = "Each change waits for you to say yes";
       break;
     case "refused":
-      line = `Changes will be refused while your stance is “${stance(state.posture)}”; switch to “Ask before changes” to allow them with approval`;
+      line = `Changes will be refused while the toolbox is set to “${stance(state.posture)}”; switch to “Ask before changes” to allow them with approval`;
       break;
     case "partly-refused":
       line = `Some changes are refused under your toolbox's settings (${(state.tools ?? []).join(", ")}); the rest wait for you to say yes`;

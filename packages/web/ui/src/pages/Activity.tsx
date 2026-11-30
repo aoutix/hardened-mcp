@@ -24,13 +24,14 @@ import {
   type IconName
 } from "../kit";
 import { replace, withQuery } from "../router";
-import { useGateway } from "../shell/PageContext";
+import { useGateway, useServerName, useToolboxName } from "../shell/PageContext";
 import { IntegrityDialog } from "./activity/IntegrityDialog";
 import {
   EMPTY,
   apiParams,
+  appWho,
   callVerb,
-  decidedByRecord,
+  decidedByLine,
   refusedByYou,
   eventOf,
   filterQuery,
@@ -373,7 +374,8 @@ const ICON_TILE: Record<Tone, string> = {
 
 /** Who did it, as a person reads it: the AI app for a call, you for a change made in the console. */
 function actorLabel(r: AuditRecord, isEvent: boolean): string {
-  if (!isEvent && (r.actor === "agent" || !r.actor)) return "Your AI app";
+  // "Your AI app", with the app's unchecked name for itself in brackets when it gave one.
+  if (!isEvent && (r.actor === "agent" || !r.actor)) return appWho(r.client);
   if (r.actor === "gateway") return "The toolbox";
   const origin = (r.args_redacted as Record<string, unknown> | null)?.["origin"];
   // A change made in the console, or a waiting call answered there or with hmcp approve: the person at this computer (UT1 #25).
@@ -384,7 +386,7 @@ function actorLabel(r: AuditRecord, isEvent: boolean): string {
 }
 
 function EntryRow({ record: r, onOpen, showCustomer }: { record: AuditRecord; onOpen: () => void; showCustomer: boolean }) {
-  const event = eventOf(r);
+  const event = eventOf(r, useServerName(), useToolboxName());
   const noSuchTool = r.rule_id === "gateway.unknown-tool";
   const note = noSuchTool ? null : watchOnlyNote(r);
   const outcomeTone = (OUTCOME as Record<string, { tone: Tone }>)[r.outcome]?.tone ?? "neutral";
@@ -420,7 +422,7 @@ function EntryRow({ record: r, onOpen, showCustomer }: { record: AuditRecord; on
           {actorLabel(r, event !== null)}
           {showCustomer && r.tenant ? ` · ${r.tenant}` : ""}
           {/* For a call, what decided it in plain words; the rule's own id stays in the entry's details. */}
-          {!event && <>{" · "}{decidedByRecord(r)}</>}
+          {!event && <>{" · "}{decidedByLine(r)}</>}
         </span>
         {note && (
           <span className="mt-1 flex items-center gap-1.5 text-[12.5px] font-medium text-warn">

@@ -36,7 +36,6 @@ import {
   parseGrantDraft,
   queryAuditLog,
   readRegistry,
-  runtimeStateIsLive,
   verifyAuditLog,
   writeRegistry,
   type ApprovalRow,
@@ -65,6 +64,8 @@ import {
 import { surfaceWritable, toolSurfaceFor } from "./model/tools.js";
 import { buildMetrics, isWindow, type Window } from "./model/metrics.js";
 import { buildScan } from "./model/scan.js";
+import { serverDisplayNames } from "./model/server-names.js";
+import { toolboxLabel } from "./model/toolbox-label.js";
 import { toSarif } from "hmcp-scanner";
 import { z } from "zod";
 import { ENFORCEMENT_PIPELINE } from "./model/pipeline.js";
@@ -73,6 +74,9 @@ import { runtimeRoutes } from "./routes/runtime.js";
 import { policyRoutes } from "./routes/policy.js";
 import { connectRoutes } from "./routes/connect.js";
 import { connectImportRoutes } from "./routes/connect-import.js";
+import { connectAppRoutes, pgrepRunning } from "./routes/connect-app.js";
+import { dropNotesForToolbox } from "./model/app-connect-note.js";
+import type { AppChoice } from "./model/apps.js";
 import { doctorPathDirs } from "./model/doctor.js";
 import { serversAddRoutes } from "./routes/servers-add.js";
 import { catalogRoutes } from "./routes/catalog.js";
@@ -101,6 +105,11 @@ export interface ApiOptions {
    * installer's own choice.
    */
   readonly guardCliPath?: string;
+  /**
+   * Whether an AI app looks open, for one-click connect's "quit it first"
+   * hint. Advice only. Unset: `pgrep`; a test always sets it.
+   */
+  readonly appRunning?: (app: AppChoice) => Promise<boolean | null>;
 }
 
 /* ------------------------------------------------------------------ helpers */
@@ -516,6 +525,7 @@ export function buildRoutes(options: ApiOptions): Route[] {
     // Absolute folders of node, uv, docker... so an app with a minimal PATH finds them.
     ...connectRoutes(options, { pathDirs: doctorPathDirs }),
     ...connectImportRoutes(options),
+    ...connectAppRoutes(options, { pathDirs: doctorPathDirs, running: options.appRunning ?? pgrepRunning }),
     ...serversAddRoutes(options),
     ...catalogRoutes(options),
     ...oauthRoutes(options),
@@ -578,21 +588,24 @@ export function buildRoutes(options: ApiOptions): Route[] {
            * the gateway's.
            */
           const choice = chooseTenant(server, null);
-          const surface = toolSurfaceFor(server, choice.ok ? choice.tenant : NO_TENANT);
-          const announced = storeFor(server).runtimeState(server.component);
+          const surface = toolSurfaceFor(server, choice.ok ? choice.tenant : NO_TENANT, options.registryPath);
           return {
             id: entry.id,
             kind: entry.kind,
-            label: entry.label,
+            label: toolboxLabel(entry, server.gateway.config.name),
             ok: true,
             component: server.component,
             upstreams: server.gateway.config.upstreams.map((u) => u.name),
+            // The catalog's name for each server it recognises ("github" -> "GitHub"), for headings and sentences.
+            displayNames: serverDisplayNames(server.gateway.config.upstreams),
             /*
              * Null, not zero, when nothing has been published. A gateway that
              * has not reported is not a gateway serving no tools, and the two
              * used to be the same number here.
              */
             toolCount: surface.live ? surface.entries.length : null,
+            // What its servers offered when tested on the way in, until it runs: shown, never trusted for a switch.
+            provisionalToolCount: surface.provisional.length,
             surfaceLive: surface.live,
             surfaceStale: surface.stale,
             posture: server.policy.defaults.mode,
@@ -604,7 +617,10 @@ export function buildRoutes(options: ApiOptions): Route[] {
             tenantScope: choice.ok ? choice.tenant : null,
             tenantRequired: !choice.ok,
             tenantHint: choice.ok ? null : choice.why,
-            running: announced !== undefined && runtimeStateIsLive(announced),
+            // The shared judgement: any running process of it, never one that just exited.
+            running: storeFor(server).liveProcesses(server.component).length > 0,
+            // Shown as a muted line under the name, so the path is still there to check.
+            configPath: entry.config_path,
             auditPath: server.auditPath,
             storePath: server.storePath,
             tenantError: server.tenantError
@@ -612,7 +628,14 @@ export function buildRoutes(options: ApiOptions): Route[] {
         } catch (err) {
           // A broken entry is listed with its error. Failing the whole list
           // would hide every working server behind one bad path.
-          return { id: entry.id, kind: entry.kind, label: entry.label, ok: false, error: (err as Error).message };
+          return {
+            id: entry.id,
+            kind: entry.kind,
+            label: toolboxLabel(entry),
+            ok: false,
+            configPath: entry.config_path,
+            error: (err as Error).message
+          };
         }
       })
     ),
@@ -633,6 +656,13 @@ export function buildRoutes(options: ApiOptions): Route[] {
       } catch (err) {
         throw unprocessable(`that server could not be loaded: ${(err as Error).message}`);
       }
+      /*
+       * Left empty, the label is named after the toolbox itself. The console
+       * used to send the file path here, and every title then read as a path.
+       */
+      if (typeof entry.label !== "string" || !entry.label.trim()) {
+        entry.label = toolboxLabel({ ...entry, label: "" }, loaded.gateway.config.name);
+      }
       writeRegistry({ ...reg, servers: [...reg.servers, entry] }, options.registryPath);
       return { id, component: loaded.component };
     }),
@@ -646,6 +676,8 @@ export function buildRoutes(options: ApiOptions): Route[] {
       if (processes.isActive(id)) await processes.stop(id);
       // Only the registry entry is removed; the referenced files are never touched.
       writeRegistry({ ...reg, servers: reg.servers.filter((s) => s.id !== id) }, options.registryPath);
+      // One-click notes about it go too: a later toolbox under this id is not the one they describe.
+      dropNotesForToolbox(options.registryPath, id);
       return { removed: id };
     }),
 
@@ -676,7 +708,7 @@ export function buildRoutes(options: ApiOptions): Route[] {
 
     route("GET", "/api/v1/servers/:id/protection", (ctx) => {
       const { server, tenant, explicit } = scopedRequest(options, ctx.params["id"]!, ctx.query);
-      return buildProtection(server, tenant, explicit);
+      return buildProtection(server, tenant, explicit, options.registryPath);
     }),
 
     route("GET", "/api/v1/servers/:id/tools", (ctx) => {
@@ -1503,7 +1535,8 @@ export function buildRoutes(options: ApiOptions): Route[] {
      */
     route("GET", "/api/v1/servers/:id/policy", (ctx) => {
       const { server } = scopedRequest(options, ctx.params["id"]!, ctx.query);
-      const announced = storeFor(server).runtimeState(server.component);
+      // Only a running process's digest: a stopped one's would show as drift that nothing is enforcing.
+      const announced = storeFor(server).liveRuntimeState(server.component);
       let text: string | null = null;
       let readError: string | null = null;
       try {

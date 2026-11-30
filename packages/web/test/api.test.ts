@@ -324,6 +324,8 @@ describe("servers", () => {
     expect(billing.posture).toBe("approve-writes");
     expect(billing.component).toBe("gateway:billing-test");
     expect(billing.upstreams).toEqual(["notes", "billing"]);
+    // Neither is a catalog server, so neither gets a catalog name; the console makes the ids readable itself.
+    expect(billing.displayNames).toEqual({});
     expect(billing.surfaceLive).toBe(true);
 
     // Measured, not declared: a read allowed outright plus a write that can

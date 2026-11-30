@@ -18,6 +18,60 @@ import { expandPath, type AuditConfig, type DecisionKind, type Effect } from "./
 
 export const GENESIS_HASH = "0".repeat(64);
 
+/**
+ * The app that made a call, as it named itself in the MCP `initialize`
+ * handshake (`clientInfo.name` and `clientInfo.version`).
+ *
+ * Self-reported and unverified: any program can send any name. It is recorded
+ * so a person can see which app a call came from, and it must never decide
+ * anything -- policy, grants and approvals do not read it.
+ */
+export interface AuditClient {
+  readonly name: string;
+  readonly version?: string;
+}
+
+const MAX_CLIENT_NAME = 100;
+const MAX_CLIENT_VERSION = 50;
+/**
+ * Control and format characters (line breaks, bidi overrides, zero-width
+ * marks), the Unicode line and paragraph separators, and lone surrogates.
+ */
+const CLIENT_UNSAFE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}]/gu;
+/** A third combining mark and beyond on one character: stacked accents that draw over neighbouring lines. */
+const STACKED_MARKS = /(\p{M}{2})\p{M}+/gu;
+/**
+ * How much of the raw text is looked at, per character kept. Generous
+ * enough that stripped characters cannot push real ones out of view, small
+ * enough that a megabyte-long name costs no more to clean than a short one.
+ */
+const RAW_PER_CHAR = 8;
+
+function cleanClientText(value: unknown, max: number): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const cleaned = value
+    .slice(0, max * RAW_PER_CHAR)
+    .replace(CLIENT_UNSAFE, "")
+    .replace(STACKED_MARKS, "$1")
+    .trim();
+  // Cut by code point, so a character outside the BMP is never split in half.
+  const cut = Array.from(cleaned).slice(0, max).join("").trim();
+  return cut.length > 0 ? cut : undefined;
+}
+
+/**
+ * The `client` field for a record, from whatever a client sent as
+ * `clientInfo`, or undefined when nothing usable is left after cleaning.
+ */
+export function cleanClientInfo(raw: unknown): AuditClient | undefined {
+  if (raw === null || typeof raw !== "object") return undefined;
+  const info = raw as { name?: unknown; version?: unknown };
+  const name = cleanClientText(info.name, MAX_CLIENT_NAME);
+  if (name === undefined) return undefined;
+  const version = cleanClientText(info.version, MAX_CLIENT_VERSION);
+  return version === undefined ? { name } : { name, version };
+}
+
 export interface AuditRecord {
   readonly ts: string;
   readonly seq: number;
@@ -25,6 +79,14 @@ export interface AuditRecord {
   readonly actor: string;
   readonly session: string;
   readonly component: string;
+  /**
+   * The app that made the call, as it reports itself. See `AuditClient`.
+   *
+   * Absent when the app named nothing, on records that are not about a call,
+   * and on every record written before this field existed. `canonicalJson`
+   * drops `undefined`, so those records hash to what they always did.
+   */
+  readonly client?: AuditClient;
   readonly tool: string;
   readonly effect: Effect | null;
   readonly decision: DecisionKind;
@@ -93,6 +155,8 @@ export interface AuditEntry {
   readonly actor?: string;
   readonly session?: string;
   readonly component?: string;
+  /** The app that made the call, as it reports itself. Cleaned again on write. */
+  readonly client?: AuditClient | undefined;
 }
 
 function computeHash(record: Omit<AuditRecord, "hash">): string {
@@ -212,6 +276,7 @@ export class AuditLog {
       const seq = (tail?.seq ?? -1) + 1;
 
       const args = entry.args_redacted;
+      const client = cleanClientInfo(entry.client);
       const unhashed: Omit<AuditRecord, "hash"> = {
         ts: new Date().toISOString(),
         seq,
@@ -219,6 +284,7 @@ export class AuditLog {
         actor: entry.actor ?? this.actor,
         session: entry.session ?? this.session,
         component: entry.component ?? this.component,
+        ...(client ? { client } : {}),
         tool: entry.tool,
         effect: entry.effect ?? null,
         decision: entry.decision,

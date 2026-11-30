@@ -76,7 +76,7 @@ function render(t: ToolProtection): string {
 describe("the tool drawer's description heading", () => {
   it("says the words are the server's when the toolbox left them as sent", () => {
     const html = render(tool({}));
-    expect(html).toContain("What github says about it");
+    expect(html).toContain("What GitHub says about it");
     expect(html).not.toContain("originally said");
   });
 
@@ -90,7 +90,7 @@ describe("the tool drawer's description heading", () => {
       })
     );
     expect(html).toContain("What your AI is told about it");
-    expect(html).not.toContain("What github says about it");
-    expect(html).toContain("What github originally said");
+    expect(html).not.toContain("What GitHub says about it");
+    expect(html).toContain("What GitHub originally said");
   });
 });

@@ -140,7 +140,7 @@ describe("the Tools page's simple view", () => {
   it("is the default, and says the stance once for the server", () => {
     expect(html).toMatch(/data-value="simple" aria-checked="true"/);
     const why =
-      "Apart from the one tool we're not sure about, everything from github is blocked, because your default stance is “Lock everything”.";
+      "Apart from the one tool we're not sure about, everything from GitHub is blocked, because the toolbox is set to “Lock everything”.";
     expect(count(words, why)).toBe(1);
   });
 
@@ -194,7 +194,7 @@ describe("the simple view while the toolbox only watches (item 1)", () => {
   it("says calls run for now and what would happen later, never a plain “Blocked”", () => {
     // The off switch works even while watching, so the turned-off tool is named as the exception.
     expect(
-      count(words, "Apart from the one tool that's turned off, everything from github runs for now, because your toolbox is only watching.")
+      count(words, "Apart from the one tool that's turned off, everything from GitHub runs for now, because your toolbox is only watching.")
     ).toBe(1);
     expect(words).toContain("Looks at things 2 tools Runs for now; would be blocked");
     expect(words).toContain("Get commit github__get_commit Would be blocked");
@@ -245,7 +245,7 @@ describe("a pre-approved tool while approvals are switched off (re-review)", () 
 describe("a configured server with no tools listed (should-fix)", () => {
   it("gets a card saying so, pointing at Connections", () => {
     const words = text(render("", founders, "enforce", ["github", "jira"]));
-    expect(words).toContain("jira");
+    expect(words).toContain("Jira");
     expect(words).toContain("No tools listed yet");
     expect(words).toContain("Connections");
   });
@@ -285,6 +285,6 @@ describe("the Tools page's detailed view", () => {
     expect(html).toContain("Turn off github__get_commit");
     expect(html).toContain("Open github__get_commit");
     expect(words).toContain("Use this when a request is about GitHub");
-    expect(words).not.toContain("default stance is");
+    expect(words).not.toContain("the toolbox is set to");
   });
 });

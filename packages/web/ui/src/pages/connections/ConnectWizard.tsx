@@ -491,10 +491,10 @@ function ChooseStart({ client, choices: c, onChange, found }: { client: ConnectC
 
       <section>
         <SubHead sub="What happens to a call no rule mentions.">
-          Default stance <Help term="defaultStance" />
+          How careful the toolbox is <Help term="defaultStance" />
         </SubHead>
         <ChoiceCards
-          label="Default stance"
+          label="How careful the toolbox is"
           columns={3}
           value={c.posture}
           onChange={(v) => set("posture", v)}

@@ -78,6 +78,16 @@ function publish(tools: { tool: string; effect: string | null; raw?: string; inj
     policy_digest: "x",
     policy_path: policyPath
   });
+  // And its heartbeat, which is what proves a made-up pid is running.
+  store.writeLiveState({
+    component: "gateway:test-gateway",
+    pid: 4242,
+    config_digest: "x",
+    applied_at: new Date().toISOString(),
+    refusal: null,
+    upstreams: [],
+    heartbeat_at: new Date().toISOString()
+  });
   store.close();
 }
 

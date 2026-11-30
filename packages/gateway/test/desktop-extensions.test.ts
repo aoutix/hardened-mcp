@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -163,5 +164,86 @@ describe("readDesktopExtensions", () => {
     writeFileSync(join(folder, "Claude Extensions", "ant.bad", "manifest.json"), "{ not json");
     const [bad] = readDesktopExtensions({ home, platform: "darwin" });
     expect(bad).toMatchObject({ id: "ant.bad", importable: false, server: null });
+  });
+});
+
+/*
+ * These files are Claude's, not ours, so what sits at each path is checked
+ * before it is read. A FIFO would hang the console waiting for a writer; a
+ * symlink to /dev/zero would read until memory ran out. Anything that is not
+ * a plain file of a sane size counts as unreadable, the same as a missing one.
+ */
+describe("readDesktopExtensions on files that are not plain files", () => {
+  const MB = 1024 * 1024;
+  const opts = () => ({ home, platform: "darwin" });
+
+  const paths = () => {
+    const folder = desktopFolder(opts());
+    return {
+      folder,
+      list: join(folder, "extensions-installations.json"),
+      manifest: join(folder, "Claude Extensions", "ant.notes", "manifest.json"),
+      settings: join(folder, "Claude Extensions Settings", "ant.notes.json")
+    };
+  };
+
+  /** One normal extension, switched off, so a settings file that is not read shows as "on". */
+  const installNormal = () => install(paths().folder, "ant.notes", nodeManifest(), { isEnabled: false });
+
+  /** Replaces a file with something else at the same path. */
+  const replaceWith = (path: string, make: (p: string) => void) => {
+    rmSync(path, { force: true });
+    make(path);
+  };
+
+  it("reads a normal set of files, including a long manifest under the cap", () => {
+    installNormal();
+    const { manifest } = paths();
+    writeFileSync(manifest, JSON.stringify(nodeManifest({ padding: "x".repeat(200 * 1024) })));
+    const [ext] = readDesktopExtensions(opts());
+    expect(ext).toMatchObject({ id: "ant.notes", enabled: false, importable: true });
+  });
+
+  it.skipIf(process.platform === "win32")("treats a FIFO as unreadable rather than waiting on it", () => {
+    installNormal();
+    const { list, manifest, settings } = paths();
+
+    replaceWith(manifest, (p) => execFileSync("mkfifo", [p]));
+    replaceWith(settings, (p) => execFileSync("mkfifo", [p]));
+    const [ext] = readDesktopExtensions(opts());
+    // Settings unread means "never switched off"; the manifest unread means how it starts isn't known.
+    expect(ext).toMatchObject({ id: "ant.notes", enabled: true, importable: false, server: null });
+
+    replaceWith(list, (p) => execFileSync("mkfifo", [p]));
+    expect(readDesktopExtensions(opts())).toEqual([]);
+  });
+
+  it("treats a folder with the file's name as unreadable", () => {
+    installNormal();
+    const { list, manifest, settings } = paths();
+
+    replaceWith(manifest, (p) => mkdirSync(p));
+    replaceWith(settings, (p) => mkdirSync(p));
+    const [ext] = readDesktopExtensions(opts());
+    expect(ext).toMatchObject({ id: "ant.notes", enabled: true, importable: false, server: null });
+
+    replaceWith(list, (p) => mkdirSync(p));
+    expect(readDesktopExtensions(opts())).toEqual([]);
+  });
+
+  it("treats a file over its size cap as unreadable", () => {
+    installNormal();
+    const { list, manifest, settings } = paths();
+
+    // 1 MB for a manifest and for a settings file.
+    writeFileSync(manifest, JSON.stringify(nodeManifest({ padding: "x".repeat(MB) })));
+    writeFileSync(settings, JSON.stringify({ isEnabled: false, padding: "x".repeat(MB) }));
+    const [ext] = readDesktopExtensions(opts());
+    expect(ext).toMatchObject({ id: "ant.notes", enabled: true, importable: false, server: null });
+
+    // 16 MB for the list of what is installed.
+    const listed = JSON.parse(readFileSync(list, "utf8")) as Record<string, unknown>;
+    writeFileSync(list, JSON.stringify({ ...listed, padding: "x".repeat(16 * MB) }));
+    expect(readDesktopExtensions(opts())).toEqual([]);
   });
 });

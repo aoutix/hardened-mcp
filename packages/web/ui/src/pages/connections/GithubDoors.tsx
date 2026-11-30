@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { githubApi, type GithubCheck, type GithubDoor, type GithubServer } from "../../api/github";
 import { Banner, Button, Card, Checkbox, Icon, LinkButton, Pill, useResource, useToast } from "../../kit";
+import { idWorthShowing } from "../../lib/server-name";
+import { useServerName } from "../../shell/PageContext";
 import { errorText } from "./words";
 import {
   CHANGES_ON_LINE,
@@ -118,11 +120,13 @@ function ServerRow({
   onSwitch: (allow: boolean) => void;
   onCheck: () => void;
 }) {
+  const name = useServerName()(s.upstream, s.gatewayId);
   if (s.access === null) return null;
   return (
     <div className="rounded-2xl bg-sunken/60 px-4 py-3 text-[14px]">
       <p className="font-medium">
-        <code className="mono">{s.upstream}</code> in {s.gatewayLabel}
+        {name} in {s.gatewayLabel}
+        {idWorthShowing(s.upstream, name) && <span className="ml-2 font-mono text-[12px] font-normal text-soft">{s.upstream}</span>}
       </p>
       <p className="mt-1 text-muted">{s.access === "readonly" ? READONLY_LINE : CHANGES_ON_LINE}</p>
       {/* What the read-only address lists says nothing about the changes it would offer, so that is said rather than guessed. */}

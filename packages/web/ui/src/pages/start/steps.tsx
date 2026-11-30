@@ -3,9 +3,10 @@ import { onboardingApi, type AttachResponse, type CatalogEntry, type InstallResp
 import { INSTALL, OS_LABEL, RUNTIME_ORDER, osOf, type Os } from "../../copy-onboarding";
 import { Banner, Button, Help, Icon, LinkButton, Pill, Segmented, Skeleton, cx, useResource, type IconName } from "../../kit";
 import { AddServerFlow } from "../add/AddServerFlow";
+import { AppPicker } from "../connections/AppPicker";
 import { AttachApp } from "../connections/AttachApp";
-import { ImportServers } from "../connections/ImportServers";
-import type { ConnectScope } from "../../api/connect";
+import { ADVANCED_HINT, ADVANCED_TITLE, PICKER_LEAD } from "../connections/connect-app-words";
+import type { ConnectAppConnected, ConnectAppInfo, ConnectScope } from "../../api/connect";
 import { ChoiceCards, CopyButton } from "../connections/shared";
 import { api } from "../../api";
 import { DiagramMcp, Rich } from "./Diagram";
@@ -54,7 +55,8 @@ export function WelcomeStep() {
           </h2>
           <p className="mt-2 text-[14px] leading-relaxed text-muted">
             It's a small add-on that gives your AI app a set of tools: reading a folder, searching the web, opening an issue on
-            GitHub. MCP is a shared standard, so any AI app can use any of them. You'll add your first one in a minute.
+            GitHub. MCP is a shared standard, so any AI app can use any of them. In a minute you'll bring in the ones your AI
+            app already has, or add your first one.
           </p>
         </section>
         <section aria-labelledby="what-expect" className="rounded-[18px] border border-line p-5">
@@ -268,7 +270,7 @@ function RuntimeRow({
   );
 }
 
-/* --------------------------------------------------------------- 3 server */
+/* --------------------------------------------------------------- 4 server */
 
 export function ServerStep({
   gatewayId,
@@ -346,26 +348,42 @@ export function ServerStep({
   );
 }
 
-/* --------------------------------------------------------------- 4 app */
+/* --------------------------------------------------------------- 3 app */
 
 export type Attached = AttachResponse & { appLabel: string; scope?: ConnectScope };
 
+/** Where "See tools" goes from the guide: the console's Tools page, in a new tab. */
+const toolsHref = (id: string, app: string) => `/tools?server=${encodeURIComponent(id)}&app=${encodeURIComponent(app)}`;
+
+/**
+ * Pick the AI app; its servers come with it (AppPicker). Connecting a
+ * toolbox you already have, one project folder, and the other ways stay
+ * under Advanced.
+ */
 export function AppStep({
   gatewayId,
-  attached,
   onAttached,
-  onAddServer
+  onConnected,
+  onUndone,
+  onNeedsServer,
+  onAddServer,
+  onProtect
 }: {
+  /** A toolbox already made, for Advanced's "add your toolbox to an app". */
   gatewayId: string | null;
-  attached: Attached | null;
+  /** Connected from Advanced. */
   onAttached: (r: Attached) => void;
+  onConnected: (r: ConnectAppConnected, app: ConnectAppInfo) => void;
+  onUndone: () => void;
+  /** The app had no servers to bring in, and there is no toolbox yet. */
+  onNeedsServer: () => void;
   onAddServer: () => void;
+  onProtect: () => void;
 }) {
   return (
     <div className="flex flex-col gap-6">
       <Lead>
-        Now tell your AI app about your toolbox. <Help term="toolbox" /> Choose the app you use and we add the toolbox to
-        its settings for you. A copy of its old settings is kept, so you can undo this at any time.
+        {PICKER_LEAD} <Help term="toolbox" />
       </Lead>
 
       <div className="rounded-[18px] bg-sunken/60 p-4 sm:p-5">
@@ -379,29 +397,28 @@ export function AppStep({
         </p>
       </div>
 
-      {!gatewayId ? (
-        <Banner
-          tone="info"
-          title="Add a server first"
-          actions={
-            <Button size="sm" variant="primary" icon="arrow-left" onClick={onAddServer}>
-              Add a server
-            </Button>
-          }
-        >
-          Your toolbox is made when you add your first server. Then you can connect it to your app here.
-        </Banner>
-      ) : attached ? (
-        <div className="flex flex-col gap-5">
-          <Banner tone="ok" role="status" title={attached.alreadyConnected ? `${attached.appLabel} was already connected` : `Connected to ${attached.appLabel}`}>
-            {attached.restartHint || `Quit ${attached.appLabel} completely and open it again.`}
-          </Banner>
-          {/* The servers the app already had: brought into the toolbox from here, so they are checked too. */}
-          {attached.scope && <ImportServers scope={attached.scope} />}
+      <AppPicker
+        newTab
+        keep
+        toolsHref={toolsHref}
+        protect={() => ({ onClick: onProtect })}
+        addServer={{ onClick: onAddServer }}
+        onConnected={onConnected}
+        onNeedsServer={onNeedsServer}
+        onUndone={onUndone}
+      />
+
+      <details className="rounded-[18px] border border-line p-4">
+        <summary className="cursor-pointer text-[14px] font-semibold select-none">{ADVANCED_TITLE}</summary>
+        <p className="mt-2 text-[13.5px] text-muted">{ADVANCED_HINT}</p>
+        <div className="mt-3">
+          {gatewayId ? (
+            <AttachApp gatewayId={gatewayId} compact onDone={onAttached} />
+          ) : (
+            <p className="text-[13.5px] text-muted">These need a toolbox. Connect an app above, or add a server first.</p>
+          )}
         </div>
-      ) : (
-        <AttachApp gatewayId={gatewayId} compact onDone={onAttached} />
-      )}
+      </details>
     </div>
   );
 }

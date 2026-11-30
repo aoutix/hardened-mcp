@@ -17,7 +17,13 @@ import {
 import { EXPOSURE_SCHEMA, type ToolExposureRow } from "./exposure.js";
 import { migrate } from "./migrate.js";
 import type { Scope } from "./tenant.js";
-import { RUNTIME_STATE_SCHEMA, RUNTIME_STATE_TTL_MS, type RuntimeStateRow } from "./runtime-state.js";
+import {
+  processExists,
+  RUNTIME_STATE_SCHEMA,
+  RUNTIME_STATE_TTL_MS,
+  runtimeStateIsLive,
+  type RuntimeStateRow
+} from "./runtime-state.js";
 import {
   GATEWAY_PINNER,
   TOOL_CHANGE_SCHEMA,
@@ -864,7 +870,7 @@ export class ApprovalStore {
    * What this component last published.
    *
    * Unfiltered by pid on purpose: a caller that cares which process wrote these
-   * rows has to compare them against `runtimeState(component)` anyway, and
+   * rows has to compare them against `liveProcesses(component)` anyway, and
    * silently returning nothing would be indistinguishable from a gateway that
    * has never run. `inventoryPid` is the cheap form of that question.
    */
@@ -944,6 +950,62 @@ export class ApprovalStore {
   /** Remove this process's row, on a clean shutdown. */
   clearLiveState(component: string, pid: number): void {
     this.db.prepare("DELETE FROM live_config_state WHERE component = ? AND pid = ?").run(component, pid);
+  }
+
+  /**
+   * Every process of one component that is running now, most recently seen
+   * first. The one judgement of "running" that the console, `status` and the
+   * tool surface share, so no two of them can disagree about it.
+   *
+   * Two sources, because one is not enough. `runtime_state` holds one row per
+   * component, the last writer's: an AI app that starts every server twice
+   * runs one toolbox as two processes, and whichever of them announced last
+   * names the row while the other is still serving. `live_config_state` has a
+   * row per process with its own heartbeat, so it sees both.
+   *
+   * A beating row is believed on its heartbeat alone. Its pid may mean nothing
+   * here (a gateway in a container beating into a shared database), and the
+   * row is deleted on a clean shutdown, so a fresh one is a running process.
+   *
+   * The `runtime_state` row is not deleted on shutdown. While it is still
+   * inside its window it can name a process that exited a second ago, which is
+   * how `status` came to report a stopped gateway as running. So a pid found
+   * only there must also still exist on this machine: the same check the
+   * console already makes before calling a pid someone else's gateway.
+   */
+  liveProcesses(
+    component: string,
+    now = Date.now(),
+    exists: (pid: number) => boolean = processExists
+  ): { pid: number; lastSeen: number }[] {
+    const seen = new Map<number, number>();
+    for (const row of this.readLiveState(component, now)) {
+      // Checked again here: a caller can stand in a reader that does not filter.
+      if (!liveStateFresh(row, now)) continue;
+      seen.set(row.pid, Math.max(seen.get(row.pid) ?? 0, Date.parse(row.heartbeat_at)));
+    }
+    const announced = this.runtimeState(component);
+    if (announced && runtimeStateIsLive(announced, now) && !seen.has(announced.pid) && exists(announced.pid)) {
+      seen.set(announced.pid, announced.last_seen);
+    }
+    return [...seen].map(([pid, lastSeen]) => ({ pid, lastSeen })).sort((a, b) => b.lastSeen - a.lastSeen);
+  }
+
+  /**
+   * The `runtime_state` row, but only while the process that wrote it is one
+   * of `liveProcesses`. Its start time and policy digest describe that one
+   * process: when it has exited and only a twin is running, quoting them would
+   * describe a process that is gone, so a reader gets nothing and says it
+   * does not know.
+   */
+  liveRuntimeState(
+    component: string,
+    now = Date.now(),
+    exists: (pid: number) => boolean = processExists
+  ): RuntimeStateRow | undefined {
+    const announced = this.runtimeState(component);
+    if (!announced) return undefined;
+    return this.liveProcesses(component, now, exists).some((p) => p.pid === announced.pid) ? announced : undefined;
   }
 
   /**

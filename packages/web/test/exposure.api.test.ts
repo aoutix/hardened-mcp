@@ -258,10 +258,11 @@ describe("what the switch refuses", () => {
     expect((await res.json()).error.message).toMatch(/no running gateway/);
   });
 
-  it("refuses a tool a different process published", async () => {
+  it("refuses a tool listed by a process that has stopped, though another one is running", async () => {
     // Two gateways sharing a component would otherwise blend into a surface
-    // neither serves.
-    publishSurface(fixture, SURFACE, { pid: 9999, lastSeen: Date.now() });
+    // neither serves. Any running process of the component may vouch for the
+    // list it published itself, never for one a stopped process left behind.
+    publishSurface(fixture, SURFACE, { pid: 9999, lastSeen: Date.now() - 60_000 });
     const store = new ApprovalStore(storePath, dir);
     try {
       store.recordRuntimeState({
@@ -271,6 +272,15 @@ describe("what the switch refuses", () => {
         last_seen: Date.now(),
         policy_digest: "d",
         policy_path: fixture.configPath
+      });
+      store.writeLiveState({
+        component: fixture.component,
+        pid: 1234,
+        config_digest: "d",
+        applied_at: new Date().toISOString(),
+        refusal: null,
+        upstreams: [],
+        heartbeat_at: new Date().toISOString()
       });
     } finally {
       store.close();

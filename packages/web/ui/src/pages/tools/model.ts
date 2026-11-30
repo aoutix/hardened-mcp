@@ -135,8 +135,8 @@ export function plainReason(
     return `Nobody has said what it does, and your setting for unlabelled tools is that they ${kind === "approve" ? "ask you first" : "are blocked"}.`;
   if (ruleId === "defaults.mode")
     return stance
-      ? `No rule mentions it, so your default stance decides. ${STANCE[stance].explain}`
-      : "No rule mentions it, so your default stance decides.";
+      ? `No rule mentions it, so it comes down to how careful the toolbox is: it is set to “${STANCE[stance].label}”. ${STANCE[stance].explain}`
+      : "No rule mentions it, so it comes down to how careful the toolbox is.";
   if (/^rule ".*" \(.*\) says (allow|approve|deny) for /.test(reason)) return `A rule in your protection settings says it ${label}.`;
   return `A rule in your protection settings says it ${label}, because: “${reason}”`;
 }

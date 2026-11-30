@@ -366,6 +366,133 @@ export interface GuardChange {
   warning: string | null;
 }
 
+/* ------------------------------------------- connect an app in one click */
+
+/** Why a server stays in the app after one click. */
+export type LeftKind = "cant-move" | "failed" | "needs-ok" | "project-only" | "off";
+
+/** One server an app has, with what one click would do with it. Names only. */
+export interface ConnectAppServer extends AppServer {
+  scope: ConnectScope;
+  /** One click moves it into the toolbox. */
+  auto: boolean;
+  /** Why it stays, when it does. */
+  kind?: LeftKind;
+  why?: string;
+  /** The console couldn't tell ahead of time, so it may need an OK rather than move. */
+  maybe?: true;
+}
+
+/** The toolbox one click would use for an app. */
+export interface ConnectAppToolbox {
+  id: string;
+  label: string;
+  /** Its servers, by name in the toolbox. */
+  servers: string[];
+  /** It has servers of its own: send its id back as `toolbox` to confirm. */
+  needsConfirm: boolean;
+  /** Only watching (everything runs) or protecting (changes wait for an OK). Null when it can't be read. */
+  mode: "watching" | "protecting" | null;
+}
+
+export interface ConnectAppInfo {
+  /** Stable: "claude-desktop", "claude-code", "codex", ... */
+  id: string;
+  /** As a person knows it. */
+  label: string;
+  scope: ConnectScope;
+  scopeLabel: string;
+  installed: boolean;
+  /** Connected from this console, and still running its toolbox. */
+  connected: boolean;
+  connection: "console" | "adopt" | "entry-missing" | "toolbox-missing" | null;
+  /** A one-click connect here can be undone in one click (its note still matches). */
+  undoable: boolean;
+  /** Null: there is no toolbox yet, and one click makes one (it starts by only watching). */
+  toolbox: ConnectAppToolbox | null;
+  /** Open right now: advice only. Null when it can't be told. */
+  running: boolean | null;
+  error: string | null;
+  servers: ConnectAppServer[];
+}
+
+export interface ConnectApps {
+  toolbox: { id: string; label: string; servers: string[] } | null;
+  apps: ConnectAppInfo[];
+  /** Apps that live in a company's cloud, which a toolbox on this computer can't sit in front of. */
+  cloud: { label: string; note: string }[];
+}
+
+export interface ConnectAppLeft {
+  name: string;
+  kind: LeftKind;
+  why: string;
+}
+
+export interface ConnectAppConnected {
+  status: "connected";
+  app: string;
+  toolbox: { id: string; label: string; created: boolean };
+  configPath: string;
+  backupPath: string;
+  alreadyConnected: boolean;
+  /** `name` in the app, `upstream` in the toolbox, `tools` it offered when tested. */
+  imported: { name: string; upstream: string; tools: number }[];
+  /** Already in the toolbox: only the app's own copy was taken out. */
+  takenOut: { name: string; upstream: string }[];
+  left: ConnectAppLeft[];
+  /** HTTPS addresses this click let the toolbox reach, because the servers use them. */
+  allowedHosts: string[];
+  toolCount: number;
+  extensionsToSwitchOff: { id: string; name: string; enabled: boolean }[];
+  guard: { settingsPath: string } | null;
+  notRecorded: string[];
+  restartHint: string;
+  otherApps: string[];
+  /** One-click Undo is possible: the app's backup and the note of what this did were both saved. */
+  undoable: boolean;
+  warning: string | null;
+}
+
+/** Nothing could be brought in and there is no toolbox yet: nothing was written. */
+export interface ConnectAppNeedsServer {
+  status: "needs-server";
+  app: string;
+  left: ConnectAppLeft[];
+}
+
+export type ConnectAppResult = ConnectAppConnected | ConnectAppNeedsServer;
+
+/** A 409 from POST /connect/app: the toolbox the page should show and have confirmed. */
+export interface ConnectAppToolboxRefusal {
+  needs: "toolbox";
+  toolbox: { id: string; label: string; servers: string[] } | null;
+}
+
+export interface ConnectAppUndoResult {
+  app: string;
+  restored: string[];
+  removed: string[];
+  keptInToolbox: string[];
+  keysDeleted: string[];
+  toolboxDeleted: boolean;
+  disconnected: boolean;
+  guardRemoved: boolean;
+  restartHint: string;
+  note: string | null;
+  warning: string | null;
+}
+
+/** What POST /connect/app is sent: `toolbox` only when the person confirmed that toolbox. */
+export function connectAppBody(app: string, opts: { guard?: boolean; toolbox?: string } = {}) {
+  return {
+    app,
+    ...(opts.guard !== undefined ? { guard: opts.guard } : {}),
+    ...(opts.toolbox !== undefined ? { toolbox: opts.toolbox } : {}),
+    confirm: true as const
+  };
+}
+
 /* --------------------------------------------------------------- functions */
 
 export const connectApi = {
@@ -401,5 +528,12 @@ export const connectApi = {
       })
     ),
   undoImport: (scope: ConnectScope, projectDir?: string) =>
-    call<ConnectImportUndoResult>("/api/v1/connect/import/undo", post({ scope, confirm: true, ...(projectDir ? { projectDir } : {}) }))
+    call<ConnectImportUndoResult>("/api/v1/connect/import/undo", post({ scope, confirm: true, ...(projectDir ? { projectDir } : {}) })),
+  /** Every app, what it has, and what one click would do with it. Writes nothing. */
+  apps: () => call<ConnectApps>("/api/v1/connect/apps"),
+  /** One click: the app's servers are tested and moved into a toolbox, and the app is connected to it. */
+  connectApp: (app: string, opts: { guard?: boolean; toolbox?: string } = {}) =>
+    call<ConnectAppResult>("/api/v1/connect/app", post(connectAppBody(app, opts))),
+  /** Undoes one click, and only what it did. */
+  undoApp: (app: string) => call<ConnectAppUndoResult>("/api/v1/connect/app/undo", post({ app, confirm: true }))
 };

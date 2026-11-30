@@ -13,7 +13,6 @@ import {
   parsePolicy,
   policyDigest,
   readRegistry,
-  runtimeStateIsLive,
   writeAtomically,
   writeRegistry,
   type AuditEntry,
@@ -106,7 +105,7 @@ import { consoleOAuthFetch } from "./oauth.js";
 
 /** The toolbox made for someone who has none yet. */
 export const DEFAULT_GATEWAY_ID = "main";
-const DEFAULT_GATEWAY_LABEL = "My toolbox";
+export const DEFAULT_GATEWAY_LABEL = "My toolbox";
 
 /* ------------------------------------------------------------------ helpers */
 
@@ -422,8 +421,8 @@ function mergeUpstreams(rows: { upstreams: UpstreamLiveState[] }[]): UpstreamLiv
 
 function gatewayRunning(options: ApiOptions, id: string, server: LoadedServer): boolean {
   if (processes.isActive(id)) return true;
-  const announced = storeFor(server).runtimeState(server.component);
-  return announced !== undefined && runtimeStateIsLive(announced);
+  // The shared judgement, so a toolbox that just exited is not "running".
+  return storeFor(server).liveProcesses(server.component).length > 0;
 }
 
 /* ------------------------------------------------------------- request bodies */
@@ -987,7 +986,8 @@ export function serversAddRoutes(options: ApiOptions & ServersAddRouteOptions): 
           heartbeat_at: r.heartbeat_at
         })),
         applied: rows.some((r) => r.config_digest === digest),
-        running: rows.length > 0
+        // The same judgement `status` and the tool list make, so the pages agree.
+        running: storeFor(server).liveProcesses(server.component).length > 0
       };
     }),
 

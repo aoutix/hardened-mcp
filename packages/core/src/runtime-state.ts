@@ -82,3 +82,21 @@ export const RUNTIME_STATE_TTL_MS = 7_000;
 export function runtimeStateIsLive(row: RuntimeStateRow, now = Date.now()): boolean {
   return now - row.last_seen <= RUNTIME_STATE_TTL_MS;
 }
+
+/**
+ * Whether a process with this pid exists on this machine.
+ *
+ * Signal 0 checks without delivering anything. EPERM means it exists but
+ * belongs to another user, which is still a running process. Anything but a
+ * positive integer is refused first: `kill(0)` and `kill(-n)` address a
+ * process group, which would always "exist".
+ */
+export function processExists(pid: number): boolean {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === "EPERM";
+  }
+}

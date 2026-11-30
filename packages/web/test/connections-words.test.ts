@@ -12,6 +12,27 @@ describe("plain() never rewrites inside a path", () => {
     expect(plain("run adopt again")).toBe("and check again");
     expect(plain("the upstream was adopted")).toBe("the server was connected");
   });
+  it("says toolbox and customer for gateway and tenant, but leaves code names alone", () => {
+    expect(plain("this gateway's policy cannot be written from here")).toBe("this toolbox's policy cannot be written from here");
+    expect(plain("could not start the gateway.")).toBe("could not start the toolbox.");
+    expect(plain("Gateways need a tenant; two tenants share it")).toBe("Toolboxes need a customer; two customers share it");
+    expect(plain("Name one with ?tenant=<id>.")).toBe("Name one with ?tenant=<id>.");
+    expect(plain("see gateway.unknown-tool and tenant.required in `gateway`")).toBe("see gateway.unknown-tool and tenant.required in `gateway`");
+    expect(plain("run npx hmcp-gateway status")).toBe("run the console");
+    expect(plain("in /home/me/.hmcp/gateways/main/gateway.yaml")).toBe("in /home/me/.hmcp/gateways/main/gateway.yaml");
+  });
+  it("leaves quoted keys, key: value pairs, ports, relative paths and dotted rule ids alone", () => {
+    expect(plain(`set "tenant" and 'gateway' in the file`)).toBe(`set "tenant" and 'gateway' in the file`);
+    expect(plain("add tenant:acme to the token")).toBe("add tenant:acme to the token");
+    expect(plain("it listens on gateway:7777")).toBe("it listens on gateway:7777");
+    expect(plain("look in gateway/x for it")).toBe("look in gateway/x for it");
+    expect(plain("recorded as gateway.upstream.add")).toBe("recorded as gateway.upstream.add");
+    expect(plain(`the "upstream" key and upstream:notes`)).toBe(`the "upstream" key and upstream:notes`);
+    // Prose around those still changes, including a colon that ends a clause.
+    expect(plain("the gateway needs a tenant: name one")).toBe("the toolbox needs a customer: name one");
+    expect(plain("the upstream's tools")).toBe("the server's tools");
+    expect(plain("the gateway's upstreams")).toBe("the toolbox's servers");
+  });
 });
 
 describe("a server that is connected but whose calls fail (UT3, UT2)", () => {
@@ -147,5 +168,54 @@ describe("review fixes: truthful words about what still runs directly", () => {
     expect(importedTitle("Cursor", 0)).toBe("Nothing was brought in");
     expect(stillOnNote(["Files"])).toBe("Files is still switched on in Claude, so Claude keeps running it directly until you switch it off.");
     expect(stillOnNote(["Files", "Notes"])).toMatch(/^Files and Notes are still switched on/);
+  });
+});
+
+describe("connecting an AI app in one click, in words", () => {
+  const srv = (name: string, auto: boolean, why?: string) =>
+    ({ name, auto, why, transport: "stdio", source: "config", importable: true, keysLocked: [], needsLocalHttp: false, scope: "claude-desktop" }) as never;
+
+  it("counts what moves and what stays", async () => {
+    const { planLine } = await import("../ui/src/pages/connections/connect-app-words");
+    expect(planLine({ connected: false, servers: [] })).toBe("It has no servers yet.");
+    expect(planLine({ connected: false, servers: [srv("a", true)] })).toBe("1 server will move into your toolbox");
+    expect(planLine({ connected: false, servers: [srv("a", true), srv("b", true), srv("c", false)] })).toBe("2 servers will move into your toolbox · 1 stays");
+    expect(planLine({ connected: false, servers: [srv("c", false), srv("d", false)] })).toBe("No servers can move into your toolbox yet · 2 servers stay");
+    expect(planLine({ connected: true, servers: [srv("c", false)] })).toBe("Nothing more to move into your toolbox · 1 server stays");
+  });
+
+  it("says why a server stays in the console's words", async () => {
+    const { stayWhy } = await import("../ui/src/pages/connections/connect-app-words");
+    expect(stayWhy({ why: "the upstream's key is in the command line" })).toBe("The server's key is in the command line.");
+    expect(stayWhy({ reason: "it can't be started" })).toBe("It can't be started.");
+    expect(stayWhy({})).toBe("It can't be brought in.");
+  });
+
+  it("names a shared toolbox's servers before asking to use it", async () => {
+    const { confirmLabel, confirmWhy } = await import("../ui/src/pages/connections/connect-app-words");
+    expect(confirmLabel("My toolbox")).toBe("Use My toolbox");
+    expect(confirmWhy("Cursor", { label: "My toolbox", servers: ["github", "notion"] })).toBe(
+      "Cursor's servers would go into My toolbox, which already has github, notion. Cursor would be able to use those too."
+    );
+    expect(confirmWhy("Cursor", { label: "Work", servers: [] })).toContain("which already has servers of its own");
+  });
+
+  it("says what moved, with the tools, and one or many", async () => {
+    const { movedLine, takenOutLine } = await import("../ui/src/pages/connections/connect-app-words");
+    const toolbox = { id: "main", label: "My toolbox", created: true };
+    expect(movedLine({ imported: [{ name: "a", upstream: "a", tools: 1 }], toolCount: 1, toolbox }, "Cursor")).toBe(
+      "1 server will go through My toolbox once you restart Cursor (1 tool):"
+    );
+    expect(movedLine({ imported: [], toolCount: 0, toolbox }, "Cursor")).toBe("No new servers moved this time.");
+    expect(takenOutLine("Cursor", ["a", "b"])).toBe("Already in your toolbox, so Cursor's own copies were taken out: a, b.");
+  });
+
+  it("names the app on the Tools page's banner when the link says which, and says “your AI app” otherwise", async () => {
+    const { appNameFor, provisionalBanner } = await import("../ui/src/pages/connections/connect-app-words");
+    expect(provisionalBanner(appNameFor("claude-desktop"))).toBe(
+      "Restart Claude Desktop so it starts using your toolbox. Then you can turn tools on or off here."
+    );
+    expect(appNameFor("not-an-app")).toBe("your AI app");
+    expect(appNameFor(null)).toBe("your AI app");
   });
 });

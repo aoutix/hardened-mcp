@@ -39,6 +39,7 @@ import { applyPolicyChanges, commitGatewayText, readGatewayFile, sameExcept, typ
 import { packRulesFor, runProbe, scratchPolicy, withProbeSlot } from "../model/probe.js";
 import { loadServer, scopedFor, storeFor, type LoadedServer } from "../model/server.js";
 import { gatewayAudit, projectDirOf, record } from "./connect.js";
+import { toolboxLabel } from "../model/toolbox-label.js";
 
 /**
  * Making hmcp the only way an AI app changes GitHub.
@@ -248,7 +249,7 @@ function githubServers(options: ApiOptions): GithubServerView[] {
         if (!isGithubUpstream(u)) continue;
         out.push({
           gatewayId: entry.id,
-          gatewayLabel: entry.label,
+          gatewayLabel: toolboxLabel(entry, file.config.name),
           configPath,
           upstream: u.name,
           access: githubHostedAccess(u),

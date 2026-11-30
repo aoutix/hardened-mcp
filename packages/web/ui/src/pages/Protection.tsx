@@ -38,7 +38,7 @@ import { WriterProvider, plainError } from "./protection/writer";
  */
 const SECTIONS = [
   { id: "mode", label: "Mode" },
-  { id: "stance", label: "Default stance" },
+  { id: "stance", label: "How careful the toolbox is" },
   { id: "approvals", label: "How you're asked" },
   { id: "results", label: "What tools send back" },
   { id: "network", label: "Network limits" },

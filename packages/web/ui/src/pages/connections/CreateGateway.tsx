@@ -137,10 +137,10 @@ function NewGateway({ onClose }: { onClose: () => void }) {
       </section>
       <section>
         <SubHead>
-          Default stance <Help term="defaultStance" />
+          How careful the toolbox is <Help term="defaultStance" />
         </SubHead>
         <ChoiceCards
-          label="Default stance"
+          label="How careful the toolbox is"
           columns={3}
           value={posture}
           onChange={setPosture}
@@ -256,7 +256,8 @@ function ExistingGateway({ onClose }: { onClose: () => void }) {
     setBusy(true);
     setError(null);
     api
-      .addServer({ kind: "gateway", label: label.trim() || path.trim(), config_path: path.trim() })
+      // No label means the console names it after the toolbox, not after the file's path.
+      .addServer({ kind: "gateway", ...(label.trim() ? { label: label.trim() } : {}), config_path: path.trim() })
       .then((r) => {
         reload();
         toast.show("ok", `${label.trim() || "The toolbox"} was added to the console.`);
@@ -271,7 +272,7 @@ function ExistingGateway({ onClose }: { onClose: () => void }) {
       <p className="text-[14px] text-muted">
         For a toolbox you already set up. The console reads its settings file and nothing else: it doesn't start the toolbox or change the file.
       </p>
-      <Field label="Label in the console">
+      <Field label="Label in the console" optional help="Left empty, it's named after the toolbox.">
         <TextInput value={label} onChange={setLabel} placeholder="Work tools" />
       </Field>
       <Field label="Settings file" technical="gateway.yaml" help="The full path to its settings file.">

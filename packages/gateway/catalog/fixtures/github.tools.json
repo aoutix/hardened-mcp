@@ -1,0 +1,385 @@
+{
+  "id": "github",
+  "capturedAt": "2026-11-29T15:16:36.377Z",
+  "ran": {
+    "transport": "http",
+    "url": "https://api.githubcopilot.com/mcp/"
+  },
+  "server": {
+    "name": "github-mcp-server",
+    "title": "GitHub MCP Server",
+    "version": "github-mcp-server/remote-41ad0227e2ba0d613070b3bd25cbd96deaf0eaf4"
+  },
+  "tools": [
+    {
+      "name": "add_comment_to_pending_review",
+      "annotations": {
+        "title": "Add review comment to the requester's latest pending pull request review",
+        "readOnlyHint": false,
+        "idempotentHint": false
+      }
+    },
+    {
+      "name": "add_issue_comment",
+      "annotations": {
+        "title": "Add comment to issue or pull request",
+        "readOnlyHint": false,
+        "idempotentHint": false
+      }
+    },
+    {
+      "name": "add_reply_to_pull_request_comment",
+      "annotations": {
+        "title": "Add reply to pull request comment",
+        "readOnlyHint": false,
+        "idempotentHint": false
+      }
+    },
+    {
+      "name": "create_branch",
+      "annotations": {
+        "title": "Create branch",
+        "readOnlyHint": false,
+        "idempotentHint": false
+      }
+    },
+    {
+      "name": "create_or_update_file",
+      "annotations": {
+        "title": "Create or update file",
+        "readOnlyHint": false,
+        "idempotentHint": false
+      }
+    },
+    {
+      "name": "create_pull_request",
+      "annotations": {
+        "title": "Open new pull request",
+        "readOnlyHint": false,
+        "idempotentHint": false
+      }
+    },
+    {
+      "name": "create_repository",
+      "annotations": {
+        "title": "Create repository",
+        "readOnlyHint": false,
+        "idempotentHint": false
+      }
+    },
+    {
+      "name": "delete_file",
+      "annotations": {
+        "title": "Delete file",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false
+      }
+    },
+    {
+      "name": "fork_repository",
+      "annotations": {
+        "title": "Fork repository",
+        "readOnlyHint": false,
+        "idempotentHint": false
+      }
+    },
+    {
+      "name": "get_commit",
+      "annotations": {
+        "title": "Get commit details",
+        "readOnlyHint": true,
+        "idempotentHint": false
+      }
+    },
+    {
+      "name": "get_file_contents",
+      "annotations": {
+        "title": "Get file or directory contents",
+        "readOnlyHint": true,
+        "idempotentHint": false
+      }
+    },
+    {
+      "name": "get_label",
+      "annotations": {
+        "title": "Get a specific label from a repository",
+        "readOnlyHint": true,
+        "idempotentHint": false
+      }
+    },
+    {
+      "name": "get_latest_release",
+      "annotations": {
+        "title": "Get latest release",
+        "readOnlyHint": true,
+        "idempotentHint": false
+      }
+    },
+    {
+      "name": "get_me",
+      "annotations": {
+        "title": "Get my user profile",
+        "readOnlyHint": true,
+        "idempotentHint": false
+      }
+    },
+    {
+      "name": "get_release_by_tag",
+      "annotations": {
+        "title": "Get a release by tag name",
+        "readOnlyHint": true,
+        "idempotentHint": false
+      }
+    },
+    {
+      "name": "get_tag",
+      "annotations": {
+        "title": "Get tag details",
+        "readOnlyHint": true,
+        "idempotentHint": false
+      }
+    },
+    {
+      "name": "get_team_members",
+      "annotations": {
+        "title": "Get team members",
+        "readOnlyHint": true,
+        "idempotentHint": false
+      }
+    },
+    {
+      "name": "get_teams",
+      "annotations": {
+        "title": "Get teams",
+        "readOnlyHint": true,
+        "idempotentHint": false
+      }
+    },
+    {
+      "name": "issue_read",
+      "annotations": {
+        "title": "Get issue details",
+        "readOnlyHint": true,
+        "idempotentHint": false
+      }
+    },
+    {
+      "name": "issue_write",
+      "annotations": {
+        "title": "Create or update issue/pull request",
+        "readOnlyHint": false,
+        "idempotentHint": false
+      }
+    },
+    {
+      "name": "list_branches",
+      "annotations": {
+        "title": "List branches",
+        "readOnlyHint": true,
+        "idempotentHint": false
+      }
+    },
+    {
+      "name": "list_commits",
+      "annotations": {
+        "title": "List commits",
+        "readOnlyHint": true,
+        "idempotentHint": false
+      }
+    },
+    {
+      "name": "list_issue_fields",
+      "annotations": {
+        "title": "List issue fields",
+        "readOnlyHint": true,
+        "idempotentHint": false
+      }
+    },
+    {
+      "name": "list_issue_types",
+      "annotations": {
+        "title": "List available issue types",
+        "readOnlyHint": true,
+        "idempotentHint": false
+      }
+    },
+    {
+      "name": "list_issues",
+      "annotations": {
+        "title": "List issues",
+        "readOnlyHint": true,
+        "idempotentHint": false
+      }
+    },
+    {
+      "name": "list_pull_requests",
+      "annotations": {
+        "title": "List pull requests",
+        "readOnlyHint": true,
+        "idempotentHint": false
+      }
+    },
+    {
+      "name": "list_releases",
+      "annotations": {
+        "title": "List releases",
+        "readOnlyHint": true,
+        "idempotentHint": false
+      }
+    },
+    {
+      "name": "list_repository_collaborators",
+      "annotations": {
+        "title": "List repository collaborators",
+        "readOnlyHint": true,
+        "idempotentHint": false
+      }
+    },
+    {
+      "name": "list_tags",
+      "annotations": {
+        "title": "List tags",
+        "readOnlyHint": true,
+        "idempotentHint": false
+      }
+    },
+    {
+      "name": "merge_pull_request",
+      "annotations": {
+        "title": "Merge pull request",
+        "readOnlyHint": false,
+        "idempotentHint": false
+      }
+    },
+    {
+      "name": "pull_request_read",
+      "annotations": {
+        "title": "Get details for a single pull request",
+        "readOnlyHint": true,
+        "idempotentHint": false
+      }
+    },
+    {
+      "name": "pull_request_review_write",
+      "annotations": {
+        "title": "Write operations (create, submit, delete) on pull request reviews",
+        "readOnlyHint": false,
+        "idempotentHint": false
+      }
+    },
+    {
+      "name": "push_files",
+      "annotations": {
+        "title": "Push files to repository",
+        "readOnlyHint": false,
+        "idempotentHint": false
+      }
+    },
+    {
+      "name": "request_copilot_review",
+      "annotations": {
+        "title": "Request Copilot review",
+        "readOnlyHint": false,
+        "idempotentHint": false
+      }
+    },
+    {
+      "name": "run_secret_scanning",
+      "annotations": {
+        "title": "Run Secret Scanning",
+        "readOnlyHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "search_code",
+      "annotations": {
+        "title": "Search code",
+        "readOnlyHint": true,
+        "idempotentHint": false
+      }
+    },
+    {
+      "name": "search_commits",
+      "annotations": {
+        "title": "Search commits",
+        "readOnlyHint": true,
+        "idempotentHint": false
+      }
+    },
+    {
+      "name": "search_issues",
+      "annotations": {
+        "title": "Search issues",
+        "readOnlyHint": true,
+        "idempotentHint": false
+      }
+    },
+    {
+      "name": "search_pull_requests",
+      "annotations": {
+        "title": "Search pull requests",
+        "readOnlyHint": true,
+        "idempotentHint": false
+      }
+    },
+    {
+      "name": "search_repositories",
+      "annotations": {
+        "title": "Search repositories",
+        "readOnlyHint": true,
+        "idempotentHint": false
+      }
+    },
+    {
+      "name": "search_users",
+      "annotations": {
+        "title": "Search users",
+        "readOnlyHint": true,
+        "idempotentHint": false
+      }
+    },
+    {
+      "name": "sub_issue_write",
+      "annotations": {
+        "title": "Change sub-issue",
+        "readOnlyHint": false,
+        "idempotentHint": false
+      }
+    },
+    {
+      "name": "ui_get",
+      "annotations": {
+        "title": "Get UI data",
+        "readOnlyHint": true,
+        "idempotentHint": false
+      }
+    },
+    {
+      "name": "update_issue_comment",
+      "annotations": {
+        "title": "Update issue comment",
+        "readOnlyHint": false,
+        "idempotentHint": false
+      }
+    },
+    {
+      "name": "update_pull_request",
+      "annotations": {
+        "title": "Edit pull request",
+        "readOnlyHint": false,
+        "idempotentHint": false
+      }
+    },
+    {
+      "name": "update_pull_request_branch",
+      "annotations": {
+        "title": "Update pull request branch",
+        "readOnlyHint": false,
+        "idempotentHint": false
+      }
+    }
+  ]
+}

@@ -42,6 +42,16 @@ function announce(digest: string, lastSeen = Date.now()): void {
     policy_digest: digest,
     policy_path: fixture.configPath
   });
+  // And its heartbeat, which is what proves a made-up pid is running.
+  store.writeLiveState({
+    component: fixture.component,
+    pid: 4242,
+    config_digest: "x",
+    applied_at: new Date(lastSeen).toISOString(),
+    refusal: null,
+    upstreams: [],
+    heartbeat_at: new Date(lastSeen).toISOString()
+  });
   store.close();
 }
 

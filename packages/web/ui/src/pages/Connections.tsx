@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, type AuditRecord, type ServerSummary } from "../api";
 import { getProcess, stopGateway } from "../api/runtime";
 import { MODE, STANCE, decisionLabel, type Stance } from "../copy";
@@ -26,8 +26,11 @@ import {
 import { intercept, pageHref, replace, withQuery } from "../router";
 import { usePage } from "../shell/PageContext";
 import { cx } from "../kit/util";
+import { serverName } from "../lib/server-name";
 import { AddServerFlow, resetAddServerFlow } from "./add/AddServerFlow";
+import { AppPicker, resetAppPicker } from "./connections/AppPicker";
 import { ConnectWizard } from "./connections/ConnectWizard";
+import { ADVANCED_HINT, ADVANCED_TITLE, PICKER_LEAD, PICKER_TITLE } from "./connections/connect-app-words";
 import { CreateGateway } from "./connections/CreateGateway";
 import { GithubDoorsCard } from "./connections/GithubDoors";
 import { GuardCard } from "./connections/GuardCard";
@@ -44,9 +47,11 @@ const DOT = { ok: "bg-ok", warn: "bg-warn", bad: "bg-bad", neutral: "bg-soft" } 
  * someone with nothing set up yet. Not scoped to one gateway, so it renders
  * with none registered.
  *
- * The wizard, the create form and a gateway's settings are overlays whose
- * open state lives in the address (`?connect=1`, `?add=1`, `?manage=<id>`),
- * so the sidebar card and the "no gateway" page can link straight to them.
+ * Connecting an AI app in one click, the older connect wizard (under
+ * Advanced), the create form and a gateway's settings are overlays whose
+ * open state lives in the address (`?connect=1`, `?connect=advanced`,
+ * `?add=1`, `?manage=<id>`), so the sidebar card and the "no gateway" page
+ * can link straight to them.
  */
 export function ConnectionsPage() {
   const { nav, servers, serverId, reload } = usePage();
@@ -69,11 +74,11 @@ export function ConnectionsPage() {
         subtitle="The toolboxes that protect your AI apps, and the apps and servers they connect."
         actions={
           <>
-            <LinkButton href={withQuery(nav, { add: "server" })} variant="primary" icon="plus">
-              Add a server
+            <LinkButton href={withQuery(nav, { connect: "1" })} variant="primary" icon="plug">
+              {PICKER_TITLE}
             </LinkButton>
-            <LinkButton href={withQuery(nav, { connect: "1" })} icon="plug">
-              Connect an app
+            <LinkButton href={withQuery(nav, { add: "server" })} icon="plus">
+              Add a server
             </LinkButton>
             <LinkButton href={withQuery(nav, { add: "1" })} variant="ghost" icon="shield">
               Create a toolbox
@@ -114,7 +119,8 @@ export function ConnectionsPage() {
         </div>
       )}
 
-      <ConnectWizard open={q.get("connect") === "1"} onClose={() => close("connect")} />
+      <ConnectAppDrawer open={q.get("connect") === "1"} onClose={() => close("connect")} />
+      <ConnectWizard open={q.get("connect") === "advanced"} onClose={() => close("connect")} />
       <CreateGateway open={q.get("add") === "1"} onClose={() => close("add")} />
       <AddServerDrawer
         open={q.get("add") === "server"}
@@ -176,13 +182,52 @@ function AddServerDrawer({
   );
 }
 
+/* ------------------------------------------------------- connect an AI app */
+
+/** The main way to connect: pick the app, and its servers come with it. The older wizard is under Advanced. */
+function ConnectAppDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { nav, reload } = usePage();
+  // However the drawer closes (its button, Escape, the browser's Back), the next opening starts at the apps.
+  useEffect(() => {
+    if (!open) resetAppPicker();
+  }, [open]);
+  const close = () => {
+    resetAppPicker();
+    onClose();
+  };
+  return (
+    <Drawer open={open} onClose={close} title={PICKER_TITLE} subtitle={PICKER_LEAD} width={880}>
+      {open && (
+        <div className="flex flex-col gap-6">
+          <AppPicker
+            toolsHref={(id, app) => pageHref(nav, "/tools", { server: id, app })}
+            protect={(id) => ({ href: pageHref(nav, "/protection", { server: id }) })}
+            addServer={{ href: withQuery(nav, { connect: null, add: "server" }) }}
+            onConnected={reload}
+            onUndone={reload}
+          />
+          <details className="rounded-[18px] border border-line p-4">
+            <summary className="cursor-pointer text-[14px] font-semibold select-none">{ADVANCED_TITLE}</summary>
+            <p className="mt-2 text-[13.5px] text-muted">{ADVANCED_HINT}</p>
+            <div className="mt-3">
+              <LinkButton href={withQuery(nav, { connect: "advanced" })} size="sm" icon="settings">
+                Connect step by step
+              </LinkButton>
+            </div>
+          </details>
+        </div>
+      )}
+    </Drawer>
+  );
+}
+
 /* ----------------------------------------------------------------- welcome */
 
 function Welcome() {
   const { nav } = usePage();
   const steps: [string, string][] = [
-    ["Add a server", "Pick one from the list, such as Files on this computer or GitHub. You're walked through it, and you test it before anything is saved."],
-    ["Connect your AI app", "One click adds your toolbox to Claude Desktop, Claude Code, Cursor, VS Code, Codex, the ChatGPT desktop app, GitHub Copilot CLI, Antigravity CLI, Devin Desktop, Junie or Roo Code. Restart the app once."],
+    ["Connect your AI app", "Pick Claude Desktop, Claude Code, Codex, the ChatGPT desktop app, Cursor, VS Code or another app. The servers it already has move into your toolbox in one click. Restart the app once."],
+    ["Add a server", "Want more tools? Pick one from the list, such as Files on this computer or GitHub. You're walked through it, and you test it before anything is saved."],
     ["Decide what needs you", "Tools that only look run freely. Changes wait for you to say yes, and you can adjust that any time."]
   ];
   return (
@@ -200,16 +245,16 @@ function Welcome() {
           <LinkButton href="/start" variant="on-hero" icon="arrow-right">
             Start the guide
           </LinkButton>
-          <LinkButton href={withQuery(nav, { add: "server" })} variant="on-hero" icon="plus" className="!bg-transparent !text-white ring-1 ring-white/50">
-            Add a server
+          <LinkButton href={withQuery(nav, { connect: "1" })} variant="on-hero" icon="plug" className="!bg-transparent !text-white ring-1 ring-white/50">
+            {PICKER_TITLE}
           </LinkButton>
         </div>
         <p className="mt-4 text-[13px] text-on-hero-soft">
-          Already use servers in an app?{" "}
-          <a href={withQuery(nav, { connect: "1" })} onClick={intercept} className="font-semibold text-white underline underline-offset-2">
-            Connect that app
+          No servers in your app yet?{" "}
+          <a href={withQuery(nav, { add: "server" })} onClick={intercept} className="font-semibold text-white underline underline-offset-2">
+            Add a server
           </a>{" "}
-          and bring its servers into your toolbox.
+          and your toolbox is made with it.
         </p>
       </Card>
       <Card title="How it works">
@@ -257,6 +302,8 @@ function GatewayCard({ server: s }: { server: ServerSummary }) {
         </span>
         <div className="min-w-0 flex-1">
           <h3 className="truncate text-[19px] leading-tight font-medium tracking-[-0.02em]" title={s.id}>{s.label}</h3>
+          {/* The file it was added from, as a detail under the name rather than as the name. */}
+          {s.configPath && <p className="mono mt-1 truncate text-[12px] text-soft" title={s.configPath}>{s.configPath}</p>}
         </div>
         <IconButton icon="trash" label={`Remove ${s.label} from the console`} size={36} onClick={() => setRemoving(true)} />
       </header>
@@ -292,7 +339,7 @@ function GatewayCard({ server: s }: { server: ServerSummary }) {
             return (
               <li key={u} className="flex items-center gap-1.5 rounded-full bg-sunken px-2.5 py-0.5 text-[12px]">
                 {tone && <span aria-hidden className={cx("h-2 w-2 rounded-full", DOT[tone])} />}
-                <code className="mono">{u}</code>
+                <span title={u}>{serverName(u, s.displayNames)}</span>
                 {callsFail ? (
                   <span className="text-muted">· calls failing</span>
                 ) : (
@@ -314,7 +361,13 @@ function GatewayCard({ server: s }: { server: ServerSummary }) {
           )}
         </p>
       )}
-      {s.toolCount === null && <p className="-mt-2 text-[12.5px] text-soft">Tools are counted once the toolbox has run.</p>}
+      {s.toolCount === null && (
+        <p className="-mt-2 text-[12.5px] text-soft">
+          {s.provisionalToolCount
+            ? `${fmt.plural(s.provisionalToolCount, "tool")} found when its servers were tested. They're counted for real once the toolbox has run.`
+            : "Tools are counted once the toolbox has run."}
+        </p>
+      )}
       {s.tenantError && <Banner tone="warn">{sentence(plain(s.tenantError))}</Banner>}
       {p?.externallyRunning && <p className="-mt-2 text-[12.5px] text-soft">An AI app runs this toolbox. Restarting the app restarts it.</p>}
 
@@ -369,6 +422,8 @@ function BrokenCard({ server: s }: { server: ServerSummary }) {
         </span>
         <div className="min-w-0 flex-1">
           <h3 className="truncate text-[19px] leading-tight font-medium tracking-[-0.02em]" title={s.id}>{s.label}</h3>
+          {/* The file it was added from, as a detail under the name rather than as the name. */}
+          {s.configPath && <p className="mono mt-1 truncate text-[12px] text-soft" title={s.configPath}>{s.configPath}</p>}
         </div>
         <Pill tone="bad">Can't be loaded</Pill>
       </header>

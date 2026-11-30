@@ -1,9 +1,8 @@
-import { existsSync, mkdirSync, realpathSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, dirname, isAbsolute, join, resolve } from "node:path";
-import { stringify } from "yaml";
 import { z } from "zod";
-import { AuditLog, readRegistry, writeRegistry, type AuditConfig, type RegistryEntry } from "hmcp-core";
+import { AuditLog, expandPath, readRegistry, type AuditConfig, type RegistryEntry } from "hmcp-core";
 import {
   AdoptCommandError,
   AdoptRefusedError,
@@ -15,19 +14,18 @@ import {
   adoptRevert,
   connectClient,
   detectClients,
-  emitPolicyYaml,
-  isLocalTarget,
   loadGatewayConfig,
   readBackup,
   resolveScope,
   type AdoptLibraryOptions,
-  type AdoptionPlan,
   type Scope,
   type Upstream
 } from "hmcp-gateway";
 import type { ApiOptions } from "../api.js";
-import { appServersFor } from "../model/app-servers.js";
+import { appServersFor, recordedToolbox } from "../model/app-servers.js";
 import { deleteImportRecord, readImportRecord } from "../model/import-record.js";
+import { dropNotesForApp } from "../model/app-connect-note.js";
+import { localLoosens, planNewToolbox, writeNewToolbox } from "../model/new-toolbox.js";
 import { badRequest, conflict, HttpError, route, unprocessable, type Route } from "../http.js";
 
 /**
@@ -358,6 +356,11 @@ export function gatewayAudit(configPath: string, actor: string): AuditLog | null
   }
 }
 
+/** A registry row's gateway.yaml as a full path (`~` expanded), or undefined for no row. */
+function configOf(row: RegistryEntry | undefined): string | undefined {
+  return row ? resolve(expandPath(row.config_path)) : undefined;
+}
+
 /** Appends one record, and turns a failure into a warning: the change itself already happened. */
 export function record(log: AuditLog | null, entry: Parameters<AuditLog["appendStrict"]>[0]): string | null {
   if (!log) return "this gateway keeps no activity log, so the change was not recorded there";
@@ -367,30 +370,6 @@ export function record(log: AuditLog | null, entry: Parameters<AuditLog["appendS
   } catch (err) {
     return `the change was made but the activity log record failed: ${(err as Error).message}`;
   }
-}
-
-function uniqueId(base: string, taken: ReadonlySet<string>): string {
-  let candidate = base;
-  for (let n = 2; taken.has(candidate); n++) candidate = `${base}-${n}`.slice(0, 64);
-  return candidate;
-}
-
-/** Drops the keys `UpstreamSchema` filled with nothing, so the file says only what was chosen. */
-function prune(upstream: Upstream): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(upstream)) {
-    if (Array.isArray(value) && value.length === 0) continue;
-    if (value !== null && typeof value === "object" && !Array.isArray(value) && Object.keys(value).length === 0) continue;
-    if (key === "credential_passthrough" && (value as { enabled?: boolean }).enabled === false) continue;
-    out[key] = value;
-  }
-  return out;
-}
-
-/** Whether a value in env or headers is written as itself rather than as a locked-key reference. */
-function hasLiteral(upstream: Upstream): boolean {
-  const values = Object.values(upstream.transport === "stdio" ? upstream.env : upstream.headers);
-  return values.some((v) => typeof v === "string");
 }
 
 /** A path with every existing folder on it resolved, so one file is always spelled one way. */
@@ -413,7 +392,7 @@ function realPath(path: string): string {
  * twice on one file. Claude Code's "local" lives inside `~/.claude.json` by
  * design and is not a duplicate.
  */
-function withoutSameFile<T extends { scope: Scope; path: string }>(clients: readonly T[]): T[] {
+export function withoutSameFile<T extends { scope: Scope; path: string }>(clients: readonly T[]): T[] {
   const shared = new Set(clients.filter((c) => !PROJECT_SCOPES.has(c.scope)).map((c) => realPath(c.path)));
   return clients.filter((c) => c.scope === "local" || !PROJECT_SCOPES.has(c.scope) || !shared.has(realPath(c.path)));
 }
@@ -508,12 +487,10 @@ export function connectRoutes(options: ApiOptions, deps: ConnectDeps = {}): Rout
       }
       // Opened before reverting, because purging deletes the config that names the log.
       const backup = readBackup(resolveScope(body.scope, { cwd }));
-      // A connection made with attach generated nothing; its gateway is found by its console row.
+      // A connection made with attach generated nothing; its gateway is found by its console row (or, its id gone, the one the app runs).
       const generatedConfig =
         backup?.generated.find((p) => p.endsWith("gateway.yaml")) ??
-        (backup?.registry_id
-          ? readRegistry(options.registryPath).servers.find((s) => s.id === backup.registry_id)?.config_path
-          : undefined);
+        (backup ? configOf(recordedToolbox(backup, options.registryPath, { scope: body.scope, cwd, home: homedir() })) : undefined);
       const log = generatedConfig ? gatewayAudit(generatedConfig, ctx.actor) : null;
 
       const target = resolveScope(body.scope, { cwd });
@@ -533,6 +510,8 @@ export function connectRoutes(options: ApiOptions, deps: ConnectDeps = {}): Rout
        * app for its Undo to put back.
        */
       deleteImportRecord(options.registryPath, target);
+      // A one-click note about this connection goes with it, so its Undo can't act on a connection that is gone.
+      dropNotesForApp(options.registryPath, target);
       const importedKept = (imported?.items ?? []).filter((i) => i.added).map((i) => i.upstream);
       const warning = record(log, {
         tool: "(connect)",
@@ -632,94 +611,28 @@ export function connectRoutes(options: ApiOptions, deps: ConnectDeps = {}): Rout
       const twice = names.find((n, i) => names.indexOf(n) !== i);
       if (twice) throw unprocessable(`two connected servers are both called "${twice}"`);
 
-      const dir = body.outDir ? plainDirectory(body.outDir, "outDir", false) : join(homedir(), ".hmcp", "gateways", body.name);
-      const configPath = join(dir, "gateway.yaml");
-      const policyPath = join(dir, "policy.yaml");
-      for (const path of [configPath, policyPath]) {
-        if (existsSync(path)) throw conflict(`${path} already exists; choose another name or folder`);
-      }
-
-      const reg = readRegistry(options.registryPath);
-      const taken = new Set(reg.servers.map((s) => s.id));
-      if (body.id && taken.has(body.id)) throw conflict(`a server with id "${body.id}" is already registered`);
-      const id = body.id ?? uniqueId(body.name, taken);
-
-      // A `{ secret }` reference is a name, not a value, so only literals earn the warning.
-      const literals = upstreams.some(hasLiteral);
-      const hosts = upstreams.flatMap((u) => (u.transport === "http" ? [new URL(u.url).hostname] : []));
-      /*
-       * A server on this computer or the local network is reachable only with
-       * the private-address protections off, for every HTTP server of this
-       * gateway. That is a loosening, so it is confirmed like any other.
-       */
-      const local = hosts.filter((h) => isLocalTarget(h));
+      const plan = planNewToolbox(
+        {
+          name: body.name,
+          upstreams,
+          posture: body.posture,
+          mode: body.mode,
+          onUnclassified: body.onUnclassified,
+          ...(body.outDir ? { dir: plainDirectory(body.outDir, "outDir", false) } : {}),
+          ...(body.id ? { id: body.id } : {}),
+          ...(body.label ? { label: body.label } : {})
+        },
+        options.registryPath
+      );
+      const { local, literals, id, configPath, policyPath } = plan;
       if (local.length > 0 && !body.acknowledged?.loosens) {
         throw unprocessable(
-          `a server is on this computer or the local network (${[...new Set(local)].join(", ")}), which needs the ` +
+          `a server is on this computer or the local network (${local.join(", ")}), which needs the ` +
             `protection against reaching private addresses switched off for this toolbox`,
-          {
-            needs: "loosens",
-            loosens: [
-              `allow connections to this computer and the local network (${[...new Set(local)].join(", ")})`,
-              "allow plain http:// and bare IP addresses"
-            ]
-          }
+          { needs: "loosens", loosens: localLoosens(local) }
         );
       }
-      const plan: AdoptionPlan = {
-        upstreams: upstreams.map((upstream) => ({ upstream, originalName: upstream.name, warnings: [] })),
-        skipped: [],
-        gatewayEnv: {},
-        egressAllow: [...new Set(hosts)].sort(),
-        egressNeedsLocalHttp: local.length > 0,
-        secretsOnDisk: literals,
-        nameMap: new Map(),
-        malformed: []
-      };
-
-      const gatewayYaml = [
-        "# Created in the hardened-mcp console. policy.yaml beside this file decides",
-        "# what each tool may do.",
-        ...(literals
-          ? ["#", "# A value set in env or headers below is stored here as written. If it is a", "# credential, do not share or commit this file."]
-          : []),
-        "",
-        stringify(
-          { version: 1, name: body.name, policy: "./policy.yaml", upstreams: upstreams.map(prune), on_injection: "strip", namespace: true },
-          { lineWidth: 0 }
-        )
-      ].join("\n");
-      const policyYaml = emitPolicyYaml(plan, {
-        name: body.name,
-        posture: body.posture,
-        enforcement: body.mode,
-        onUnclassified: body.onUnclassified
-      })
-        .replace("# Generated by `hmcp-gateway adopt`.", "# Created in the hardened-mcp console.")
-        .replace(`\nname: ${body.name}-adopted\n`, `\nname: ${body.name}\n`);
-
-      const createdDir = !existsSync(dir);
-      mkdirSync(dir, { recursive: true, mode: 0o700 });
-      try {
-        // `wx`: a file that appeared since the check above is still not overwritten.
-        writeFileSync(configPath, gatewayYaml, { encoding: "utf8", mode: 0o600, flag: "wx" });
-        writeFileSync(policyPath, policyYaml, { encoding: "utf8", mode: 0o600, flag: "wx" });
-        loadGatewayConfig(configPath);
-      } catch (err) {
-        for (const path of [configPath, policyPath]) if (existsSync(path)) unlinkSync(path);
-        if (createdDir) rmSync(dir, { recursive: true, force: true });
-        if ((err as NodeJS.ErrnoException).code === "EEXIST") throw conflict(`${(err as Error).message}; nothing was written`);
-        throw unprocessable(`the gateway could not be written: ${(err as Error).message}`);
-      }
-
-      const entry: RegistryEntry = {
-        id,
-        kind: "gateway",
-        label: body.label ?? body.name,
-        config_path: configPath,
-        added_at: new Date().toISOString()
-      };
-      writeRegistry({ ...reg, servers: [...reg.servers, entry] }, options.registryPath);
+      writeNewToolbox(plan, options.registryPath);
 
       const warning = record(gatewayAudit(configPath, ctx.actor), {
         tool: "(connect)",

@@ -1,6 +1,8 @@
 import { useId, useMemo, useState } from "react";
 import type { ServerProtection, ToolProtection } from "../../api";
 import { Button, Card, EffectIcon, EmptyState, Icon, LinkButton, Pill, Skeleton, cx } from "../../kit";
+import { idWorthShowing } from "../../lib/server-name";
+import { useServerName } from "../../shell/PageContext";
 import { toolWords } from "../approvals/plain";
 import type { ExposureControl } from "./exposure";
 import { isStopped, simpleView, statusTone, toolStatus, type SimpleGroup, type StatusContext } from "./simple-words";
@@ -54,9 +56,10 @@ export function SimpleTools({
   const observe = protection?.enforcement === "observe";
   const approvalsOff = protection?.approvals?.mode === "deny";
   const status = useMemo<StatusContext>(() => ({ observe, approvalsOff, withheld }), [observe, approvalsOff, withheld]);
+  const nameOf = useServerName();
   const servers = useMemo(
-    () => simpleView(tools, query, { stance, ...status }, configured, changed),
-    [tools, query, stance, status, configured, changed]
+    () => simpleView(tools, query, { stance, ...status }, configured, changed, nameOf),
+    [tools, query, stance, status, configured, changed, nameOf]
   );
 
   if (!protection) {
@@ -100,7 +103,8 @@ export function SimpleTools({
           title={
             <span className="inline-flex items-center gap-2">
               <Icon name="server" size={20} className="text-soft" />
-              {s.name}
+              {s.label}
+              {idWorthShowing(s.name, s.label) && <span className="font-mono text-[12px] font-normal text-soft">{s.name}</span>}
             </span>
           }
         >

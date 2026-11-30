@@ -22,8 +22,8 @@ revoked, a tool whose advertised contract changed.
 
 ## One record
 
-Every key is always present except `observe`. A key that has no value is
-`null`, never absent.
+Every key is always present except `observe` and `client`. A key that has no
+value is `null`, never absent.
 
 | Key | Type | Meaning |
 | --- | --- | --- |
@@ -33,6 +33,7 @@ Every key is always present except `observe`. A key that has no value is
 | `actor` | string | Who made the call: an OS user, the literal `agent`, `gateway` for the gateway's own records, or `token:<sub>` once a verified token named the caller. Only the last is chosen from outside the deployment, which is why only the last is namespaced |
 | `session` | string | One MCP session, not one process |
 | `component` | string | Which gateway, as `gateway:<name>` |
+| `client` | object or absent | The app that made the call, as it reports itself: `name` and, when sent, `version`. See "The client field" |
 | `tool` | string | The agent-facing tool name, or a resource URI for a relayed read |
 | `effect` | `"read"` \| `"write"` \| `"destructive"` \| null | What the tool does; null means nothing classified it |
 | `decision` | `"allow"` \| `"approve"` \| `"deny"` | What policy decided |
@@ -127,6 +128,36 @@ as a refusal would be exactly backwards.
 The key is absent, rather than `false`, on every other record. That is
 deliberate: `canonical_json` drops `undefined`, so records written before this
 field existed hash to what they always did and an old log keeps verifying.
+
+## The client field
+
+`client` is what the app on the other end of an MCP session sent as
+`clientInfo` in its `initialize` request, for example
+`{"name": "claude-ai", "version": "0.12.3"}`. It appears on records about a
+call: allowed, refused, held, released by a grant, failed, and relayed reads
+and prompts.
+
+It is **self-reported and unverified**. Any program can send any name, so it
+says what the app claims to be, not what it is. Nothing decides on it: policy,
+approvals and standing grants never read it. `actor` and `tenant`, which come
+from a verified token where there is one, are the fields to trust.
+
+Before it is written, each value is cleaned, in this order:
+
+1. only the first 800 UTF-16 units of `name` (400 of `version`) are looked at;
+2. control and format characters, line and paragraph separators, and lone
+   surrogates (Unicode `Cc`, `Cf`, `Zl`, `Zp` and `Cs`) are removed;
+3. combining marks (`M`) are limited to two in a row, so stacked accents
+   cannot draw over the lines around them;
+4. surrounding spaces are trimmed, and `name` is cut to 100 characters and
+   `version` to 50, counted in code points.
+
+A `version` that is empty afterwards is left out; a `name` that is empty
+afterwards drops the whole key.
+
+The key is absent, not `null`, when the app named nothing, on records that are
+not about a call, and on every record written before this field existed. As
+with `observe`, that is what keeps older logs verifying.
 
 ## Rotation
 

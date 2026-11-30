@@ -18,14 +18,17 @@ import {
   STEP_LABEL,
   STEP_TITLE,
   addFlowAfter,
+  broughtServers,
   continueReady,
   dismiss,
   leavingNeedsAsk,
+  markDone,
   moveTo,
-  nextStep,
+  nextFrom,
   normalise,
   prevStep,
   resumeStep,
+  afterUndo,
   settleAdd,
   withPending,
   type AddFlow
@@ -52,13 +55,15 @@ export function StartPage() {
   const [added, setAdded] = useState<InstallResponse[]>([]);
   const [attached, setAttached] = useState<Attached | null>(null);
   const [entries, setEntries] = useState<CatalogEntry[]>([]);
+  // The app had no servers to bring in: after adding one, the guide goes back to the app step to connect it.
+  const [backToApp, setBackToApp] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   // The protect step's choice, applied by the footer's Continue as well as by its own button.
   const protectApply = useRef<ProtectApply | null>(null);
   const [continuing, setContinuing] = useState(false);
   const moved = useRef(false);
   /*
-   * The add-server flow on step 3, as its calls tell it (UT3/UT1): while a
+   * The add-server flow on the server step, as its calls tell it (UT3/UT1): while a
    * server is being set up or tested, the guide's Back is hidden and leaving
    * asks first; once the save comes back, Continue works without Done.
    */
@@ -74,6 +79,30 @@ export function StartPage() {
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const latest = useRef<ConsoleSettings>(DEFAULT_SETTINGS);
 
+  /**
+   * The toolbox later steps use, and the servers already in it: `prefer` (the
+   * one just connected), else "main", else the first. On opening the guide a
+   * console with none leaves things as they are; after an Undo it clears them.
+   * Resolves to the servers in that toolbox, or null when they couldn't be read.
+   */
+  const loadServers = useCallback(
+    (prefer: string | null, opts: { isLive?: () => boolean; clear?: boolean } = {}): Promise<string[] | null> =>
+      api
+        .servers()
+        .then((list) => {
+          const usable = list.filter((s) => s.ok);
+          const gw = usable.find((s) => s.id === prefer) ?? usable.find((s) => s.id === "main") ?? usable[0];
+          const ups = gw?.upstreams ?? [];
+          if (opts.isLive && !opts.isLive()) return ups;
+          if (!gw && !opts.clear) return ups;
+          setGatewayId(gw?.id ?? null);
+          setExisting(ups);
+          return ups;
+        })
+        .catch(() => null),
+    []
+  );
+
   useEffect(() => {
     let live = true;
     onboardingApi
@@ -88,18 +117,7 @@ export function StartPage() {
         setSettings(s);
         setStep(resumeStep(s.onboarding));
       });
-    api
-      .servers()
-      .then((list) => {
-        if (!live) return;
-        const usable = list.filter((s) => s.ok);
-        const gw = usable.find((s) => s.id === "main") ?? usable[0];
-        if (gw) {
-          setGatewayId(gw.id);
-          setExisting(gw.upstreams ?? []);
-        }
-      })
-      .catch(() => undefined);
+    void loadServers(null, { isLive: () => live });
     onboardingApi
       .catalog()
       .then((c) => live && setEntries(c.entries))
@@ -107,7 +125,7 @@ export function StartPage() {
     return () => {
       live = false;
     };
-  }, []);
+  }, [loadServers]);
 
   const save = useCallback((onboarding: ConsoleSettings["onboarding"]) => {
     const next = { ...latest.current, onboarding };
@@ -134,14 +152,17 @@ export function StartPage() {
     setFlow(ADD_IDLE);
   };
 
-  /** Leaving step 3 mid-test asks first; anything else goes straight on. */
+  /** Leaving the server step mid-test asks first; anything else goes straight on. */
   const guarded = (action: () => void) => {
     if (leavingNeedsAsk(step, flow)) setAsking(() => action);
     else action();
   };
 
   const goTo = (to: StartStep, completed?: StartStep) => {
-    if (step === "server" && to !== "server") settleFlow();
+    if (step === "server" && to !== "server") {
+      settleFlow();
+      setBackToApp(false);
+    }
     moved.current = true;
     setStep(to);
     void save(moveTo(latest.current.onboarding, to, completed));
@@ -293,12 +314,40 @@ export function StartPage() {
                 {step === "app" && (
                   <AppStep
                     gatewayId={gatewayId}
-                    attached={attached}
                     onAttached={(a) => {
                       setAttached(a);
                       setFocusPrimary((n) => n + 1);
                     }}
-                    onAddServer={() => goTo("server")}
+                    onConnected={(r, app) => {
+                      setAttached({
+                        configPath: r.configPath,
+                        entryName: "",
+                        backupPath: r.backupPath,
+                        alreadyConnected: r.alreadyConnected,
+                        restartHint: r.restartHint,
+                        appLabel: app.label,
+                        scope: app.scope
+                      });
+                      setGatewayId(r.toolbox.id);
+                      setBackToApp(false);
+                      void loadServers(r.toolbox.id);
+                      // The app's own servers came with it: the server step is done already.
+                      if (broughtServers(r)) void save(markDone(latest.current.onboarding, "server"));
+                      setFocusPrimary((n) => n + 1);
+                    }}
+                    onUndone={() => {
+                      setAttached(null);
+                      // The server step stays done only while there are still servers, as the console says now.
+                      void loadServers(gatewayId, { clear: true }).then((ups) => {
+                        if (ups) void save(afterUndo(latest.current.onboarding, ups.length));
+                      });
+                    }}
+                    onNeedsServer={() => setBackToApp(true)}
+                    onAddServer={() => {
+                      setBackToApp(true);
+                      goTo("server");
+                    }}
+                    onProtect={() => goTo("protect")}
                   />
                 )}
                 {step === "try" && <TryStep entries={entries} servers={servers} appLabel={attached?.appLabel ?? null} />}
@@ -319,8 +368,9 @@ export function StartPage() {
                   </Button>
                 )}
                 <span className="flex-1" />
+                {/* Skip passes over the server step rather than sending someone back to the app they skipped. */}
                 {step !== "done" && (
-                  <Button variant="ghost" onClick={() => guarded(() => goTo(nextStep(step)))}>
+                  <Button variant="ghost" onClick={() => guarded(() => goTo(nextFrom(step, done, false)))}>
                     Skip for now
                   </Button>
                 )}
@@ -340,7 +390,7 @@ export function StartPage() {
                       const applied = await protectApply.current().finally(() => setContinuing(false));
                       if (!applied) return;
                     }
-                    goTo(nextStep(step), step);
+                    goTo(nextFrom(step, done, backToApp), step);
                   }}
                   onFinish={() => void leave()}
                 />

@@ -164,11 +164,22 @@ export function tool(name: string, over: Partial<ToolInventoryInput> = {}): Tool
 }
 
 /**
+ * The made-up pid a published surface uses by default. No machine can be running
+ * it (above Linux's highest pid, 4,194,304, and macOS's, 99,999; odd, which
+ * Windows never uses), so whether it counts as running depends only on what
+ * the test wrote, never on what else happens to run on the test machine.
+ */
+export const FIXTURE_PID = 4_194_313;
+
+/**
  * Stands in for a running gateway: publishes a surface and announces liveness.
  *
- * Both halves matter. A console trusts an inventory only when a live
- * `runtime_state` row names the same pid that wrote it, so a test that
- * published without announcing would be testing the stale path.
+ * Every part matters. A console trusts an inventory only while the pid that
+ * wrote it is a running process, so a test that published without announcing
+ * would be testing the stale path. A running gateway beats a heartbeat row as
+ * well as announcing, and the heartbeat is what proves a made-up pid like this
+ * one is running: a `runtime_state` row on its own is believed only for a pid
+ * that exists on this machine.
  */
 export function publishSurface(
   fixture: GatewayFixture,
@@ -176,7 +187,7 @@ export function publishSurface(
   options: { pid?: number; policy?: Policy; lastSeen?: number; digest?: string } = {}
 ): void {
   const store = new ApprovalStore(fixture.storePath);
-  const pid = options.pid ?? 4242;
+  const pid = options.pid ?? FIXTURE_PID;
   const lastSeen = options.lastSeen ?? Date.now();
   store.publishInventory(fixture.component, pid, tools);
   store.recordRuntimeState({
@@ -186,6 +197,15 @@ export function publishSurface(
     last_seen: lastSeen,
     policy_digest: options.digest ?? (options.policy ? policyDigest(options.policy) : "unknown"),
     policy_path: fixture.configPath
+  });
+  store.writeLiveState({
+    component: fixture.component,
+    pid,
+    config_digest: "fixture",
+    applied_at: new Date(lastSeen).toISOString(),
+    refusal: null,
+    upstreams: [],
+    heartbeat_at: new Date(lastSeen).toISOString()
   });
   store.close();
 }

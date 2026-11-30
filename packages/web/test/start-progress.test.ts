@@ -9,16 +9,21 @@ import {
   settleAdd,
   withPending,
   STEPS,
+  afterUndo,
+  broughtServers,
   dismiss,
   entryForServer,
+  markDone,
   moveTo,
   neededBy,
+  nextFrom,
   nextStep,
   normalise,
   prevStep,
   restart,
   resumeStep,
-  tryPrompt
+  tryPrompt,
+  unmarkDone
 } from "../ui/src/pages/start/progress";
 
 const entry = (id: string, extra: Partial<CatalogEntry> = {}): CatalogEntry => ({
@@ -63,10 +68,11 @@ describe("start guide progress", () => {
     expect(restart({ step: "done", done: ["welcome", "done"], dismissed: true })).toEqual({ step: "welcome", done: ["welcome"], dismissed: false });
   });
 
-  it("stays inside the six steps", () => {
+  it("stays inside the seven steps", () => {
     expect(prevStep("welcome")).toBe("welcome");
     expect(nextStep("done")).toBe("done");
-    expect(nextStep("server")).toBe("app");
+    expect(nextStep("app")).toBe("server");
+    expect(nextStep("server")).toBe("try");
   });
 
   it("finds the catalog entry a server came from, and its first prompt", () => {
@@ -187,7 +193,7 @@ describe("the guide around adding a server", () => {
     expect(withPending([a], saved("filesystem", "other")).length).toBe(2);
   });
 
-  it("leaving step 3 without Done keeps the saved server's toolbox, so step 4 and step 6 can use it (UT1 N1)", () => {
+  it("leaving the server step without Done keeps the saved server's toolbox, so the app and protect steps can use it (UT1 N1)", () => {
     const a = saved("filesystem");
     // Continue or Skip straight after "Save and turn on": the flow's pending save is settled.
     const after = settleAdd({ added: [], gatewayId: null }, a);
@@ -206,5 +212,48 @@ describe("the guide around adding a server", () => {
     // A save made earlier is still counted.
     const reopened = addFlowAfter(addFlowAfter(ADD_IDLE, { kind: "installed", result: saved("memory") }), { kind: "opened" });
     expect(addFlowAfter(reopened, { kind: "picker" })).toMatchObject({ state: "saved", pending: { upstreamName: "memory" } });
+  });
+});
+
+/*
+ * Connect your AI app comes before adding a server: connecting brings in the
+ * servers the app already has, so the server step is often done by then.
+ */
+describe("the app step comes before the server step", () => {
+  it("orders the steps welcome, computer, app, server, ...", () => {
+    expect(STEPS).toEqual(["welcome", "computer", "app", "server", "try", "protect", "done"]);
+    expect(prevStep("app")).toBe("computer");
+    expect(prevStep("server")).toBe("app");
+  });
+
+  it("counts the server step done when connecting brought servers in, and passes over it", () => {
+    expect(broughtServers({ imported: [{ name: "notes", upstream: "notes", tools: 3 }], takenOut: [] })).toBe(true);
+    // Already in the toolbox, so only the app's copy was taken out: still servers through the toolbox.
+    expect(broughtServers({ imported: [], takenOut: [{ name: "notes", upstream: "notes" }] })).toBe(true);
+    expect(broughtServers({ imported: [], takenOut: [] })).toBe(false);
+
+    const o = { step: "app" as const, done: ["welcome" as const], dismissed: false };
+    const marked = markDone(o, "server");
+    expect(marked).toEqual({ step: "app", done: ["welcome", "server"], dismissed: false });
+    expect(markDone(marked, "server")).toBe(marked);
+    expect(nextFrom("app", marked.done)).toBe("try");
+    // Nothing came in: the server step is next.
+    expect(nextFrom("app", o.done)).toBe("server");
+    // Undo took them out again.
+    expect(unmarkDone(marked, "server")).toEqual(o);
+  });
+
+  it("after an Undo, keeps the server step done only while the toolbox still has servers (L3)", () => {
+    const o = { step: "app" as const, done: ["welcome" as const, "server" as const], dismissed: false };
+    expect(afterUndo(o, 0)).toEqual({ ...o, done: ["welcome"] });
+    // Added by hand, or already in the toolbox: they are still there, so it stays done.
+    expect(afterUndo(o, 2)).toBe(o);
+  });
+
+  it("sends someone whose app had no servers back to the app step once they've added one", () => {
+    expect(nextFrom("server", [], true)).toBe("app");
+    expect(nextFrom("server", [], false)).toBe("try");
+    // Elsewhere the flag changes nothing.
+    expect(nextFrom("try", [], true)).toBe("protect");
   });
 });

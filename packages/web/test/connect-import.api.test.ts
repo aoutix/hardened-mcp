@@ -7,7 +7,7 @@ import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
 import { parseDocument } from "yaml";
 import { SecretStore } from "hmcp-core";
-import { adoptRevert, desktopFolder, loadGatewayConfig, sameJson, scopeTargets } from "hmcp-gateway";
+import { adoptRevert, desktopFolder, loadGatewayConfig, putBackInClient, sameJson, scopeTargets } from "hmcp-gateway";
 import { buildRoutes } from "../src/api.js";
 import { createConsoleServer } from "../src/http.js";
 import { closeStores } from "../src/model/server.js";
@@ -219,6 +219,10 @@ describe("bringing an app's servers into its toolbox", () => {
     expect(app.otherSetting).toBe(true);
     // Claude's own extension files are never touched.
     expect(claudeFiles()).toEqual(extBefore);
+    // The console shows the extension's server by the name Claude shows, not by its short name.
+    const summary = (await api("/api/v1/servers")).json.find((s: any) => s.id === gateway.id);
+    expect(summary.displayNames).toMatchObject({ extnotes: "Extension notes" });
+    expect(summary.displayNames.notes).toBeUndefined();
 
     /* the extension stays on until the person switches it off in Claude */
     let after = await clientFor("claude-desktop");
@@ -238,6 +242,35 @@ describe("bringing an app's servers into its toolbox", () => {
     expect(loadGatewayConfig(gateway.configPath).config.upstreams.map((u) => u.name)).toEqual(["base"]);
     expect(new SecretStore(secretsPath).get("notes.notes_token")).toBeUndefined();
     expect((await clientFor("claude-desktop")).canUndoImport).toBe(false);
+  }, 60_000);
+
+  it("a server put back by an Undo that then failed, and brought in again, goes back to the app on the next Undo", async () => {
+    const gateway = await makeGateway();
+    writeApp("cursor-user", { mcpServers: { two: { command: process.execPath, args: [MOCK, "two"] } } });
+    expect((await api("/api/v1/connect/attach", "POST", { gatewayId: gateway.id, scope: "cursor-user", projectDir: project })).status).toBe(200);
+    expect((await api("/api/v1/connect/import", "POST", { scope: "cursor-user", projectDir: project, names: ["two"], extensions: [], confirm: true })).status).toBe(200);
+
+    // An Undo that put it back in the app, then failed on the toolbox: it is in both, and marked back in the app.
+    const target = scopeTargets({ cwd: project, home }).find((t) => t.scope === "cursor-user")!;
+    putBackInClient({ scope: "cursor-user", cwd: project, home }, ["two"], { where: target.where });
+    expect((await clientFor("cursor-user")).canUndoImport).toBe(true);
+    expect(JSON.parse(readFileSync(importRecordPath(registryPath, target), "utf8")).items[0].back_in_app).toBe(true);
+
+    // Brought in again: its copy leaves the app, and is no longer "back in the app".
+    const again = await api("/api/v1/connect/import", "POST", { scope: "cursor-user", projectDir: project, names: ["two"], extensions: [], confirm: true });
+    expect(again.status).toBe(200);
+    expect(again.json.takenOut.map((t: any) => t.name)).toEqual(["two"]);
+    expect(Object.keys(JSON.parse(readFileSync(pathOf("cursor-user"), "utf8")).mcpServers)).toEqual(["hmcp"]);
+    expect(JSON.parse(readFileSync(importRecordPath(registryPath, target), "utf8")).items[0].back_in_app).toBeUndefined();
+
+    // So Undo puts it back in the app as it takes it out of the toolbox: never in neither.
+    const undo = await api("/api/v1/connect/import/undo", "POST", { scope: "cursor-user", projectDir: project, confirm: true });
+    expect(undo.status).toBe(200);
+    expect(undo.json).toMatchObject({ restored: ["two"], removed: ["two"] });
+    expect(Object.keys(JSON.parse(readFileSync(pathOf("cursor-user"), "utf8")).mcpServers).sort()).toEqual(["hmcp", "two"]);
+    expect(loadGatewayConfig(gateway.configPath).config.upstreams.map((u) => u.name)).toEqual(["base"]);
+    // This file shares one HOME: the app is disconnected again for the tests after it.
+    expect((await api("/api/v1/connect/revert", "POST", { scope: "cursor-user", projectDir: project, purge: false, confirm: true })).status).toBe(200);
   }, 60_000);
 
   it("refuses an app that isn't connected", async () => {

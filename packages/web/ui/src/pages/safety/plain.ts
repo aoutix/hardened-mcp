@@ -12,7 +12,7 @@ import { pageHref } from "../../router";
 const SENTENCES: [RegExp, string][] = [
   [/^Set audit\.enabled to true\.?$/, "Turn the activity log on in Protection settings."],
   [/^Set audit\.hash_chain to true\.?$/, "Turn on the activity log's tamper check in Protection settings."],
-  [/^Set approvals\.mode to "both".*$/, "Let calls that ask first reach a person, or switch the default stance to Looks only."],
+  [/^Set approvals\.mode to "both".*$/, "Let calls that ask first reach a person, or set how careful the toolbox is to “Only let it look”."],
   [/^Disable the tools an agent does not need, or raise tool_budget deliberately\.?$/, "Turn off the tools your AI app does not need, or raise the tool limit on purpose."],
   [/^Deny this tool in policy, or let the gateway strip the description before advertising it\.?$/, "Block this tool, or let the toolbox remove the hidden text before your AI app sees it."],
   [/^Fix the description where it is declared, or deny the tool in policy\.?$/, "Fix the description where the tool is defined, or block the tool."],

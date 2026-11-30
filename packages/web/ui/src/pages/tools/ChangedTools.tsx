@@ -121,7 +121,7 @@ export function ChangedTools({
             restart !== "checking" &&
             restart.managed && (
               <Button variant="primary" size="sm" icon="refresh" loading={restarting} onClick={() => void doRestart()}>
-                Restart gateway
+                Restart toolbox
               </Button>
             )
           }

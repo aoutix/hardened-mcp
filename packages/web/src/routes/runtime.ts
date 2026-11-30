@@ -9,7 +9,6 @@ import {
   describeContractChange,
   expandPath,
   readRegistry,
-  runtimeStateIsLive,
   type AuditEntry,
   type RegistryEntry,
   type RuntimeStateRow,
@@ -109,9 +108,14 @@ function parseBody<T extends z.ZodType>(schema: T, body: unknown): z.infer<T> {
   return parsed.data;
 }
 
+/** The announced row, only while the process that wrote it is still running (see `liveRuntimeState`). */
 function liveRuntime(server: LoadedServer): RuntimeStateRow | undefined {
-  const announced = storeFor(server).runtimeState(server.component);
-  return announced && runtimeStateIsLive(announced) ? announced : undefined;
+  return storeFor(server).liveRuntimeState(server.component);
+}
+
+/** Every running process of this server, by the shared judgement (`liveProcesses`). */
+function livePids(server: LoadedServer): Set<number> {
+  return new Set(storeFor(server).liveProcesses(server.component).map((p) => p.pid));
 }
 
 const Acknowledged = z.object({ loosens: z.boolean().optional() }).strict();
@@ -184,13 +188,14 @@ function acceptChange(server: LoadedServer, row: ToolChangeRow, actor: string): 
 }
 
 /**
- * The changes a reviewer may act on: published by the process that is
- * announcing itself now. A dead gateway's list is shown but not acted on --
- * the next process to start re-checks every pin and may find something else.
+ * The changes a reviewer may act on: published by a process that is running
+ * now, whichever of its processes announced last. A dead gateway's list is
+ * shown but not acted on -- the next process to start re-checks every pin and
+ * may find something else.
  */
 function actionableChanges(server: LoadedServer): ToolChangeRow[] {
-  const live = liveRuntime(server);
-  if (!live) {
+  const live = livePids(server);
+  if (live.size === 0) {
     throw unprocessable(
       "no running gateway is announcing itself for this server, so there is no current list of changed tools " +
         "to accept. Start the gateway, then review what it reports."
@@ -198,7 +203,7 @@ function actionableChanges(server: LoadedServer): ToolChangeRow[] {
   }
   return storeFor(server)
     .toolChanges(server.component)
-    .filter((row) => row.pid === live.pid);
+    .filter((row) => live.has(row.pid));
 }
 
 /* ------------------------------------------------------------ gateway config */
@@ -491,17 +496,14 @@ function joinWarnings(warning: string | null, plan: EgressPlan): string | null {
  * gateway, so when a second AI app (or a second session of one) starts the
  * same toolbox and then exits, the row names a dead process while the first
  * one is still serving. The live-state table has a row per process, each with
- * its own heartbeat, so it still sees the first. Either one beating is enough
- * to say "running", and to refuse to start another copy beside it.
+ * its own heartbeat, so it still sees the first. `liveProcesses` reads both,
+ * and any process it finds is enough to say "running", and to refuse to start
+ * another copy beside it.
  */
 function externalPids(options: ApiOptions, id: string): number[] {
   try {
     const server = loadServer(entryById(options, id));
-    const pids = new Set<number>();
-    const live = liveRuntime(server);
-    if (live && processes.isForeign(live.pid)) pids.add(live.pid);
-    for (const row of liveRows(storeFor(server), server.component)) if (processes.isForeign(row.pid)) pids.add(row.pid);
-    return [...pids].sort((a, b) => a - b);
+    return [...livePids(server)].filter((pid) => processes.isForeign(pid)).sort((a, b) => a - b);
   } catch {
     return [];
   }
@@ -615,11 +617,11 @@ export function runtimeRoutes(options: ApiOptions): Route[] {
 
     route("GET", "/api/v1/servers/:id/tool-changes", (ctx) => {
       const server = serverById(options, ctx.params["id"]!);
-      const live = liveRuntime(server);
+      const live = livePids(server);
       const store = storeFor(server);
       const rows = store.toolChanges(server.component);
       return {
-        live: live !== undefined,
+        live: live.size > 0,
         onToolChange: server.policy.on_tool_change,
         /*
          * Rows from a process that is no longer announcing itself are still
@@ -627,7 +629,7 @@ export function runtimeRoutes(options: ApiOptions): Route[] {
          * pins that are still waiting. They cannot be accepted until a gateway
          * re-checks them.
          */
-        changed: rows.filter((r) => !live || r.pid === live.pid).map(changeDto),
+        changed: rows.filter((r) => live.size === 0 || live.has(r.pid)).map(changeDto),
         pins: store.listPins(server.component)
       };
     }),

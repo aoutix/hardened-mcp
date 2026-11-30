@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, relative, resolve, isAbsolute } from "node:path";
 import { scopeTargets, type ClaudeStdioServer } from "./client-config.js";
@@ -70,9 +70,30 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
   return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;
 }
 
-/** A JSON file, or undefined when it is missing or not JSON. Never throws: one bad file costs only itself. */
-function readJson(path: string): unknown {
+const MB = 1024 * 1024;
+/* The most each file may be before it is treated as unreadable. Real ones are a few kilobytes. */
+const MAX_INSTALLATIONS_BYTES = 16 * MB;
+const MAX_SETTINGS_BYTES = 1 * MB;
+/**
+ * The largest `manifest.json` read, shared with the console's own reader so
+ * the two agree on which manifests exist. Real ones are about 8 KB; one
+ * listing many tools can pass 64 KB.
+ */
+export const MAX_EXTENSION_MANIFEST_BYTES = 1 * MB;
+
+/**
+ * A JSON file, or undefined when it is missing, not JSON, not a plain file,
+ * or larger than `maxBytes`. Never throws: one bad file costs only itself.
+ *
+ * These files are another program's, so they are checked before they are
+ * read. `statSync` follows a symlink and looks at what it points to: a FIFO
+ * would hang the console waiting for a writer, and a link to `/dev/zero`
+ * would read until memory runs out.
+ */
+function readJson(path: string, maxBytes: number): unknown {
   try {
+    const stat = statSync(path);
+    if (!stat.isFile() || stat.size > maxBytes) return undefined;
     return JSON.parse(readFileSync(path, "utf8"));
   } catch {
     return undefined;
@@ -81,7 +102,7 @@ function readJson(path: string): unknown {
 
 /** The ids Claude lists as installed, in a stable order. */
 function installedIds(folder: string): string[] {
-  const raw = asRecord(readJson(join(folder, "extensions-installations.json")));
+  const raw = asRecord(readJson(join(folder, "extensions-installations.json"), MAX_INSTALLATIONS_BYTES));
   const list = raw?.["extensions"];
   const ids = Array.isArray(list)
     ? list.map((e) => asRecord(e)?.["id"]).filter((id): id is string => typeof id === "string")
@@ -114,9 +135,9 @@ export function readDesktopExtensions(options: ExtensionOptions = {}): DesktopEx
     if (!inside(extensionsDir, dir) || dirname(dir) !== extensionsDir) continue;
 
     // Missing settings means Claude never switched it off: it is treated as on, so the person is told to check.
-    const settings = asRecord(readJson(join(settingsDir, `${id}.json`)));
+    const settings = asRecord(readJson(join(settingsDir, `${id}.json`), MAX_SETTINGS_BYTES));
     const enabled = settings?.["isEnabled"] !== false;
-    const manifest = asRecord(readJson(join(dir, "manifest.json")));
+    const manifest = asRecord(readJson(join(dir, "manifest.json"), MAX_EXTENSION_MANIFEST_BYTES));
     const name = typeof manifest?.["name"] === "string" && manifest["name"] ? (manifest["name"] as string) : id;
     const displayName =
       typeof manifest?.["display_name"] === "string" && manifest["display_name"] ? (manifest["display_name"] as string) : name;

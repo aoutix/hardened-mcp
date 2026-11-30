@@ -12,6 +12,7 @@ import {
   type GuardScope
 } from "hmcp-gateway";
 import type { ApiOptions } from "../api.js";
+import { dropGuardFromNotes } from "../model/app-connect-note.js";
 import { badRequest, route, unprocessable, type Route } from "../http.js";
 
 /**
@@ -140,6 +141,8 @@ export function guardRoutes(options: ApiOptions): Route[] {
 
         const before = guardStatus(where);
         const result = uninstallGuard(where);
+        // A one-click connect that turned it on must not turn it off again later.
+        if (result.removed > 0) dropGuardFromNotes(options.registryPath, result.settingsPath);
         const warning =
           result.removed > 0 && before.configPath
             ? note(auditFor(before.configPath, ctx.actor), {

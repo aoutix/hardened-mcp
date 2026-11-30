@@ -110,7 +110,7 @@ export function plainError(message: string): string {
 const SETTING_NAMES: Record<string, string> = {
   enforcement: "Protection mode",
   on_tool_change: "Changed tools",
-  "defaults.mode": "The default stance",
+  "defaults.mode": "How careful the toolbox is",
   "defaults.on_unclassified": "Unlabelled tools",
   "approvals.mode": "Where you're asked",
   "approvals.ttl_seconds": "How long a request waits",
@@ -395,11 +395,11 @@ export function loosenCopy(
       );
     case "defaults.mode":
       return generic(
-        "Change the default stance?",
+        "Change how careful the toolbox is?",
         value === "approve-writes"
           ? "Tools no rule mentions can make changes and delete things, once you approve each call."
           : "Tools no rule mentions can look at information without asking.",
-        "Change default stance",
+        "Change how careful it is",
       );
     case "defaults.on_unclassified":
       return generic(

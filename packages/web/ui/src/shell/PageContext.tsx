@@ -1,6 +1,7 @@
-import { createContext, useContext } from "react";
+import { createContext, useCallback, useContext } from "react";
 import type { ServerSummary, TenantInfo } from "../api";
 import type { Nav } from "../router";
+import { serverName } from "../lib/server-name";
 
 /**
  * What every page needs from the shell: which gateway and customer are on
@@ -45,4 +46,33 @@ export function useGateway(): PageContextValue & { server: ServerSummary; server
   const ctx = usePage();
   if (!ctx.server || !ctx.serverId) throw new Error("useGateway used on a page without a gateway");
   return ctx as PageContextValue & { server: ServerSummary; serverId: string };
+}
+
+/**
+ * A server's name as a person reads it ("GitHub" for `github`), for the
+ * toolbox on screen or the one named by `gatewayId`. Works outside the shell
+ * too, where it can only make the id readable.
+ */
+export function useServerName(): (id: string, gatewayId?: string) => string {
+  const ctx = useContext(PageCtx);
+  const server = ctx?.server ?? null;
+  const servers = ctx?.servers;
+  return useCallback(
+    (id: string, gatewayId?: string) => {
+      const gw = gatewayId === undefined ? server : servers?.find((s) => s.id === gatewayId);
+      return serverName(id, gw?.displayNames);
+    },
+    [server, servers]
+  );
+}
+
+/**
+ * The name of the toolbox on screen ("Main") for its own id, and null for any
+ * other: a log shared by several toolboxes may hold a record about another
+ * one, and an id alone doesn't say it is still that toolbox. Works outside
+ * the shell too, where it knows none.
+ */
+export function useToolboxName(): (id: string) => string | null {
+  const server = useContext(PageCtx)?.server ?? null;
+  return useCallback((id: string) => (server && server.id === id ? server.label : null), [server]);
 }

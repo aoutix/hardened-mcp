@@ -22,7 +22,7 @@ import {
   useResource
 } from "../kit";
 import { intercept, pageHref, replace, withQuery, type Nav } from "../router";
-import { useGateway } from "../shell/PageContext";
+import { useGateway, useServerName } from "../shell/PageContext";
 import { bars, isHomeWindow, WINDOWS, type HomeWindow } from "./home/chart";
 import { GatewayCard } from "./home/GatewayCard";
 import { actorName, describeRecord, isSettingRecord, plainMessage } from "./home/words";
@@ -332,6 +332,8 @@ function WaitingCard({
   retry: () => void;
   href: string;
 }) {
+  const nameOf = useServerName();
+  const oldestServer = oldest ? toolWords(oldest.tool).server : null;
   return (
     <Card title="Waiting for you">
       {error && count === null ? (
@@ -350,7 +352,7 @@ function WaitingCard({
           <p className="display mt-1 text-[22px] leading-tight text-ok">Your AI app wants to</p>
           <p className="mt-1 text-[16px] font-medium break-words text-ink">
             {toolWords(oldest.tool).label.toLowerCase()}
-            {toolWords(oldest.tool).server && <span className="text-[13px] font-normal text-soft"> · {toolWords(oldest.tool).server}</span>}
+            {oldestServer && <span className="text-[13px] font-normal text-soft"> · {nameOf(oldestServer)}</span>}
           </p>
           <p className="mt-2 text-[13.5px] text-muted">Waiting {fmt.relativeTime(oldest.createdAt).replace(" ago", "")}</p>
           <p className="mt-1 line-clamp-2 text-[13px] text-soft">{whyHeld(oldest)}</p>
@@ -390,6 +392,7 @@ function ToolsCard({
   nav: Nav;
 }) {
   const changedSet = useMemo(() => new Set(changed), [changed]);
+  const nameOf = useServerName();
   const tools = protection ? pickTools(protection.tools, changedSet) : [];
   return (
     <Card title="Tools" actions={<LinkButton href={pageHref(nav, "/tools")} size="sm" variant="secondary">See all tools</LinkButton>}>
@@ -429,7 +432,7 @@ function ToolsCard({
                 sub={
                   // Under the name rather than beside it: tool names are long and the card is narrow.
                   <span className="mt-1 flex flex-wrap items-center gap-1.5">
-                    {serverOf(t.name) && <span className="text-[12px] text-soft">{serverOf(t.name)}</span>}
+                    {serverOf(t.name) && <span className="text-[12px] text-soft">{nameOf(serverOf(t.name)!)}</span>}
                     {t.exposure.disabled ? <Pill tone="bad" icon="power">Turned off</Pill> : <VerdictPill decision={t.verdict.kind} />}
                     {flag === "Changed" && <Pill tone="warn" icon="warning">Changed</Pill>}
                   </span>
