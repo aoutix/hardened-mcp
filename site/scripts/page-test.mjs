@@ -52,7 +52,8 @@ try {
 
   console.log("\n— the counts match the product —");
   ok("the hero says six checks", /Checks on every action\s*6/.test((await text()).replace(/\n/g, " ")));
-  ok("the hero says 1,300+ tests", /1,300\+/.test(await text()));
+  ok("the hero says 2,800+ tests", /2,800\+/.test(await text()));
+  ok("the console says ten screens", /ten screens in all/.test(await ev(`document.getElementById('console').innerText`)));
   ok("nine scanner rules are listed", (await ev(`document.querySelectorAll('#scanner .rule__id').length`)) === 9);
   ok("HMCP008 is gone", !/HMCP008/.test(await ev(`document.getElementById('scanner').innerText`)));
   ok("six checks are listed", (await ev(`document.querySelectorAll('#gates .gate').length`)) === 6);
@@ -68,6 +69,12 @@ try {
     ok(`#${id} is present and headed "${heading}"`, (await ev(`document.querySelector('#${id} h2')?.textContent`)) === heading);
   }
   ok("observe mode says it protects nothing", /protects nothing/.test(await ev(`document.getElementById('start').innerText`)));
+  ok("the guided setup is named", /Seven steps, twenty tool servers.*eleven coding apps/s.test(await ev(`document.getElementById('start').innerText`)));
+  /* `npx hardened-mcp` opens the console on its guide; `hmcp-gateway adopt` is the terminal
+     path and does something else, so the command and the sentence have to move together */
+  ok("Try it now offers the console command", /npx hardened-mcp/.test(await ev(`document.querySelector('.close__cmd').textContent`)));
+  /* textContent, not innerText: the details is collapsed, so innerText stops at the summary */
+  ok("and describes the guide, not adopt", /setup guide in your browser/.test(await ev(`document.querySelector('.close__try').textContent`)));
   ok("the published self-audit is named", /Forty-three fixed, seven still open/.test(await ev(`document.getElementById('trust').innerText`)));
 
   console.log("\n— day one, and switched on —");
@@ -115,6 +122,9 @@ try {
   ok("never says it blocks prompt injection", !/blocks prompt injection/.test(body));
   ok("never says it detects malicious requests", !/detects malicious requests/.test(body));
   ok("never says the log is tamper-proof", !/is tamper-proof/.test(body.replace(/tamper-evident, not tamper-proof/g, "")));
+  /* the licence is PolyForm Internal Use with a personal-use grant: source-available, not open source */
+  ok("never calls itself open source", !/open source/.test(body));
+  ok("never says it is unreleased", !/not released|coming soon/.test(body));
 
   ok("no page errors", errs.length === 0, errs.join(" | "));
 } finally {
