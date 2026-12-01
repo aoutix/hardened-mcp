@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy — hardened-mcp</title>
+<meta name="description" content="What this site collects: page analytics with no cookies and no attempt to identify you, and nothing else.">
+<link rel="canonical" href="https://aoutix.github.io/hardened-mcp/privacy">
+<meta name="theme-color" content="#ebe5e3">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="hardened-mcp">
+<meta property="og:locale" content="en_GB">
+<meta property="og:url" content="https://aoutix.github.io/hardened-mcp/privacy">
+<meta property="og:title" content="Privacy — hardened-mcp">
+<meta property="og:description" content="What this site collects: page analytics with no cookies and no attempt to identify you, and nothing else.">
+<meta property="og:image" content="https://aoutix.github.io/hardened-mcp/og.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="hardened-mcp: permission control for AI agents. A policy gateway for MCP servers.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Privacy — hardened-mcp">
+<meta name="twitter:description" content="What this site collects: page analytics with no cookies and no attempt to identify you, and nothing else.">
+<meta name="twitter:image" content="https://aoutix.github.io/hardened-mcp/og.png">
+<meta name="twitter:image:alt" content="hardened-mcp: permission control for AI agents. A policy gateway for MCP servers.">
+<link rel="preload" href="assets/fonts/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/jetbrains-mono-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/fonts/fonts.css">
+<style>
+  :root { --bg:#ebe5e3; --ink:#2b2622; --muted:#4a4340; --accent:#0f7d45; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:400 16px/1.65 "Manrope",system-ui,sans-serif; -webkit-font-smoothing:antialiased; }
+  .wrap { width:min(100% - 48px, 760px); margin-inline:auto; padding:72px 0 96px; }
+  a { color:var(--accent); }
+  .back { font-family:"JetBrains Mono",ui-monospace,monospace; font-size:13px; text-decoration:none; font-weight:500; }
+  .back:hover { text-decoration:underline; }
+  h1 { font-size:clamp(30px,4.4vw,46px); line-height:1.08; letter-spacing:-0.035em; font-weight:500; margin:16px 0 8px; }
+  h2 { font-size:21px; font-weight:500; letter-spacing:-0.02em; margin:34px 0 6px; }
+  p { margin:0 0 14px; max-width:62ch; }
+  .lede { color:var(--muted); font-size:17px; }
+  code { font-family:"JetBrains Mono",ui-monospace,monospace; font-size:0.9em; background:color-mix(in oklab, var(--ink) 7%, transparent); padding:1px 5px; border-radius:3px; }
+  .legal { margin-top:56px; padding-top:20px; border-top:1px solid color-mix(in oklab, var(--ink) 12%, transparent); font-size:13.5px; color:var(--muted); }
+  @media (max-width:639px){ .wrap { width:min(100% - 32px,760px); padding:44px 0 64px; } }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <a class="back" href="/">hardened-mcp</a>
+  <h1>Privacy</h1>
+  <p class="lede">No cookies, no accounts, and no attempt to work out who you are.</p>
+  <h2>What this site stores</h2>
+  <p>Nothing on your device. No cookies are set, no identifiers are written to local storage and no accounts exist. The site is a set of static files and a page of JavaScript that runs in your browser.</p>
+  <h2>Analytics</h2>
+  <p>This site counts visits with Cloudflare Web Analytics, so we can tell which pages people actually read. Each view records the page address, the referring link, the country it came from, your browser and device type, and how quickly the page loaded.</p>
+  <p>It sets no cookies. It builds no fingerprint, follows you to no other site, and stores nothing that identifies you or your device, so there is no profile here to ask us for and no consent banner to click. Measurements are aggregated and kept for six months.</p>
+  <p>If you would rather not be counted, any blocker that stops <code>static.cloudflareinsights.com</code> will do it, and the site works exactly the same without it.</p>
+  <h2>The demo</h2>
+  <p>The demo runs entirely in your browser. The requests, verdicts and audit records it shows are fixtures shipped with the page; nothing you do there is sent anywhere, and nothing is kept once you close the tab.</p>
+  <h2>Fonts</h2>
+  <p>The two typefaces are served from this site, not from Google, so no third party sees your request for them. The analytics beacon above is the only thing loaded from anywhere else.</p>
+  <h2>The software</h2>
+  <p>hardened-mcp itself, when you run it, writes its audit log to a path your own policy file names, on your own machine. It is never sent here.</p>
+  <h2>Getting in touch</h2>
+  <p>Questions about this page go to <a href="https://x.com/aoutix" target="_blank" rel="me noopener noreferrer">@aoutix on X</a>.</p>
+  <p class="legal">&copy; 2026 hardened-mcp &nbsp; <a href="/">Home</a> &nbsp; <a href="/terms">Terms</a></p>
+</main>
+<!-- Cloudflare Web Analytics: cookieless, no visitor identity. See /privacy. -->
+<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "8143976d9b38433c81bf070ea61b4529"}'></script>
+</body>
+</html>

@@ -1,0 +1,533 @@
+/* window.css — the console window as a picture on the marketing page.
+   The window is one box: no panel, card or ground behind it. */
+
+.cw {
+  background: var(--p-surface, #e1dad7);
+  overflow: hidden;
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.cw > .hmcp {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+  background: var(--surface);
+}
+
+/* ---- the console's own bar --------------------------------------------------- */
+
+.cw-bar {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 11px;
+  border-bottom: 1px solid var(--edge);
+  background: var(--raise-soft);
+  font-size: 11.5px;
+  flex: none;
+}
+
+.cw-mark {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  background: var(--accent-strong);
+  flex: none;
+  position: relative;
+}
+
+.cw-mark::after {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border: 1.4px solid oklch(0.99 0 0);
+  border-radius: 1px;
+  border-bottom-color: transparent;
+  border-right-color: transparent;
+}
+
+.cw-mark[data-bare] { background: var(--ink-faint); }
+
+.cw-name { font-weight: 600; }
+.cw-sep { color: var(--ink-faint); }
+.cw-crumb { color: var(--ink-soft); }
+.cw-right { margin-left: auto; color: var(--ink-soft); display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+
+.cw-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--allow);
+  flex: none;
+}
+
+/* ---- the nav strip ---------------------------------------------------------- */
+
+.cw-nav {
+  display: flex;
+  gap: 2px;
+  padding: 5px 9px;
+  border-bottom: 1px solid var(--edge);
+  font-size: 11px;
+  color: var(--ink-faint);
+  flex: none;
+  overflow: hidden;
+}
+
+.cw-nav span {
+  padding: 2px 8px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+
+.cw-nav span[data-on] {
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+  font-weight: 500;
+}
+
+.cw-foot {
+  padding: 8px 11px;
+  font-size: 11px;
+  color: var(--ink-soft);
+  background: var(--raise-soft);
+  border-top: 1px solid var(--edge);
+  margin-top: auto;
+  flex: none;
+}
+
+.cw-foot[data-bare] { color: var(--deny); }
+
+/* ---- a row that picks -------------------------------------------------------- */
+
+.cw-pick {
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--edge);
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  width: 100%;
+  text-align: left;
+  transition: background 140ms ease, box-shadow 140ms ease;
+}
+
+.cw-pick:hover { background: var(--raise-hover); }
+
+.cw-pick[data-sel] {
+  background: color-mix(in oklab, var(--accent) 12%, transparent);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.cw-pick[data-sel] .mono:first-child { color: var(--accent-strong); }
+.cw-pick:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* ---- the open item ----------------------------------------------------------- */
+
+.cw-open { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+
+.cw-open > header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--edge);
+  flex-wrap: wrap;
+  flex: none;
+}
+
+.cw-open__name { font-weight: 600; font-size: 13px; }
+.cw-open__up { color: var(--ink-faint); font-size: 11px; margin-left: auto; }
+
+.cw-open__tabs {
+  display: flex;
+  gap: 14px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--edge);
+  font-size: 11px;
+  color: var(--ink-faint);
+  flex: none;
+}
+
+.cw-open__tabs span { padding: 6px 0; }
+
+.cw-open__tabs span[data-on] {
+  color: var(--ink);
+  box-shadow: inset 0 -2px 0 var(--accent);
+  font-weight: 500;
+}
+
+.cw-open__body {
+  padding: 11px 12px;
+  display: grid;
+  gap: 10px;
+  font-size: 11.5px;
+  min-height: 0;
+}
+
+.cw-open__body .hmcp-args { max-height: none; }
+
+/* the hero's window fills its frame: the rows share whatever the frame leaves, so the
+   pane never ends in an empty strip under its last row */
+.hero__media .cw .hmcp-row { flex: 1 1 auto; align-content: center; }
+
+.cw-withheld {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  flex-wrap: wrap;
+  padding: 9px 12px;
+  border-top: 1px solid var(--edge);
+  background: var(--raise-soft);
+  font-size: 11.5px;
+  flex: none;
+}
+
+/* ---- the card islands -------------------------------------------------------- */
+
+.cw--card { background: var(--panel); }
+.cw--card > .hmcp { background: var(--panel); }
+.cw--card .hmcp-panel { box-shadow: none; }
+.cw--bare > .hmcp { background: var(--surface); }
+
+/* the phone drops what the bar cannot hold, so nothing is cut and the page never
+   scrolls sideways */
+@media (max-width: 639px) {
+  .cw-sep, .cw-crumb, .cw-nav { display: none; }
+  .cw-bar { gap: 6px; }
+  .cw-right { font-size: 10.5px; }
+}
+
+/* ---- the hero's "why" line ----------------------------------------------------
+   It is the same height whether it is asking or answering, so picking a row never
+   moves the card under the pointer. The dot is a still marker, never a pulse. */
+
+/* It takes the room the five rows leave rather than sitting as a strip at the foot, so the
+   card has one obvious place where answers appear, and no dead band under the list. */
+.cw-foot.cw-why {
+  display: flex;
+  gap: 9px;
+  align-items: flex-start;
+  flex: 1 1 auto;
+  margin-top: 0;
+  min-height: 56px;
+  box-sizing: border-box;
+  padding: 14px 13px;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--ink);
+}
+
+.cw-why > * { width: 100%; }
+.cw-why__answer, .cw-why__guide { display: grid; gap: 10px; align-content: start; }
+
+.cw-why__line { margin: 0; display: flex; gap: 9px; align-items: baseline; flex-wrap: wrap; }
+.cw-why__name { flex: none; font-weight: 600; color: var(--accent-strong); }
+
+.cw-why__lead {
+  margin: 0;
+  font-size: 10.5px;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+/* the legend: each column of the table above, named in the words a stranger would use */
+.cw-why__legend { margin: 0; display: grid; gap: 5px; }
+.cw-why__legend > div { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 10px; align-items: baseline; }
+.cw-why__legend dt { font-weight: 600; color: var(--ink); }
+.cw-why__legend dd { margin: 0; color: var(--ink-soft); }
+
+.cw-why__ask { margin: 0; display: flex; gap: 9px; align-items: baseline; color: var(--ink-soft); }
+
+.cw-why__dot {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+/* the card announces that its rows take a click */
+.cw--pickable .hmcp-cols { cursor: default; }
+
+/* ---- the argument bound, moved by hand (#bounds) ----------------------------------
+   One card, its own surface, generous edges. The value moves; the limit mark does not. */
+.bnd {
+  --bnd-c: #0f7d45;
+  --bnd-line: rgba(43, 38, 34, .16);
+  display: grid;
+  gap: 18px;
+  padding: 26px 28px 24px;
+  background: #fff;
+  border: 1px solid var(--bnd-line);
+  border-radius: 8px;
+  font-family: var(--font-text, system-ui, sans-serif);
+  color: #2b2622;
+}
+.bnd[data-over] { --bnd-c: #9a6100; }
+
+.bnd__head { display: flex; align-items: center; gap: 12px; }
+.bnd__tool { font-weight: 600; font-size: 15px; letter-spacing: -0.01em; }
+
+.bnd__pill {
+  margin-left: auto;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: .01em;
+  padding: 4px 11px;
+  border-radius: 999px;
+  white-space: nowrap;
+  color: var(--bnd-c);
+  border: 1px solid color-mix(in oklab, var(--bnd-c) 34%, transparent);
+  background: color-mix(in oklab, var(--bnd-c) 8%, transparent);
+  transition: color 180ms var(--ease, ease), border-color 180ms var(--ease, ease), background-color 180ms var(--ease, ease);
+}
+
+.bnd__stage { display: grid; gap: 10px; }
+
+.bnd__label {
+  font-size: 12px;
+  letter-spacing: .02em;
+  text-transform: uppercase;
+  color: #6b625c;
+}
+
+.bnd__amount {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 38px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  color: var(--bnd-c);
+  transition: color 180ms var(--ease, ease);
+}
+
+/* the slider: a drawn track with a real range input laid over it, so the look is ours
+   and the keyboard, the pointer and the screen reader are the browser's */
+.bnd__slider { position: relative; height: 44px; display: flex; align-items: center; }
+
+.bnd__track {
+  position: absolute;
+  left: 0; right: 0;
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(43, 38, 34, .13);
+  overflow: visible;
+}
+.bnd__fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 3px;
+  background: var(--bnd-c);
+  transition: background-color 180ms var(--ease, ease);
+}
+.bnd__limit {
+  position: absolute;
+  top: -5px;
+  width: 2px;
+  height: 16px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: #9a6100;
+}
+
+.bnd__range {
+  position: absolute;
+  left: 0; right: 0;
+  width: 100%;
+  height: 44px;
+  margin: 0;
+  opacity: 0;
+  cursor: grab;
+  -webkit-appearance: none;
+  appearance: none;
+  background: none;
+}
+.bnd__range:active { cursor: grabbing; }
+.bnd__range::-webkit-slider-thumb { -webkit-appearance: none; width: 28px; height: 44px; }
+.bnd__range::-moz-range-thumb { width: 28px; height: 44px; border: 0; }
+
+.bnd__thumb {
+  position: absolute;
+  top: 50%;
+  width: 22px;
+  height: 22px;
+  margin: -11px 0 0 -11px;
+  border-radius: 50%;
+  background: #fff;
+  border: 2px solid var(--bnd-c);
+  box-shadow: 0 1px 3px rgba(43, 38, 34, .18);
+  pointer-events: none;
+  transition: border-color 180ms var(--ease, ease), transform 140ms var(--ease, ease);
+}
+.bnd__range:hover ~ .bnd__thumb { transform: scale(1.1); }
+.bnd__range:active ~ .bnd__thumb { transform: scale(.96); }
+.bnd__range:focus-visible ~ .bnd__thumb {
+  outline: 2px solid var(--bnd-c);
+  outline-offset: 3px;
+}
+
+.bnd__scale {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  color: #6b625c;
+}
+
+/* the limit sits above its own tick, where it cannot run into the end of the scale */
+.bnd__limitlab {
+  position: relative;
+  align-self: start;
+  /* a grid item is as wide as its track, so it is sized to its text first: otherwise the
+     -50% that centres it on the tick is half the whole slider, not half the label */
+  justify-self: start;
+  width: max-content;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  font-weight: 600;
+  color: #9a6100;
+  margin-bottom: -4px;
+}
+
+.bnd__verdict {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.45;
+  padding: 12px 14px;
+  border-radius: 6px;
+  color: var(--bnd-c);
+  border: 1px solid color-mix(in oklab, var(--bnd-c) 26%, transparent);
+  background: color-mix(in oklab, var(--bnd-c) 6%, transparent);
+  transition: color 180ms var(--ease, ease), border-color 180ms var(--ease, ease), background-color 180ms var(--ease, ease);
+}
+
+.bnd__rule { display: grid; gap: 5px; padding-top: 2px; }
+.bnd__rule-h {
+  font-size: 12px;
+  letter-spacing: .02em;
+  text-transform: uppercase;
+  color: #6b625c;
+}
+.bnd__rule code {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 13px;
+  color: #2b2622;
+}
+
+@media (max-width: 639px) {
+  .bnd { padding: 20px; gap: 16px; }
+  .bnd__amount { font-size: 32px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bnd__pill, .bnd__amount, .bnd__thumb, .bnd__verdict { transition: none; }
+  .bnd__range:hover ~ .bnd__thumb, .bnd__range:active ~ .bnd__thumb { transform: none; }
+}
+
+/* ---- day one, and switched on (#start) --------------------------------------------
+   The same four calls seen under both states. Only the right-hand column changes, so
+   the toggle reads as "who decides", not as two different screens. */
+.wch {
+  --wch-c: #6b625c;
+  display: grid;
+  gap: 14px;
+  padding: 24px 26px;
+  background: #fff;
+  border: 1px solid rgba(43, 38, 34, .16);
+  border-radius: 8px;
+  font-family: var(--font-text, system-ui, sans-serif);
+  color: #2b2622;
+}
+
+.wch__head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.wch__title { font-weight: 600; font-size: 15px; letter-spacing: -0.01em; }
+
+.wch__toggle {
+  margin-left: auto;
+  display: inline-flex;
+  padding: 3px;
+  gap: 3px;
+  border-radius: 999px;
+  background: rgba(43, 38, 34, .07);
+}
+.wch__opt {
+  appearance: none;
+  border: 0;
+  cursor: pointer;
+  font: 600 12.5px/1 var(--font-text, system-ui, sans-serif);
+  color: #4a4340;
+  background: transparent;
+  padding: 9px 15px;
+  min-height: 34px;
+  border-radius: 999px;
+  transition: background-color 180ms var(--ease, ease), color 180ms var(--ease, ease);
+}
+.wch__opt:hover { color: #2b2622; }
+.wch__opt[data-sel] { background: #fff; color: #0f7d45; box-shadow: 0 1px 2px rgba(43, 38, 34, .14); }
+.wch[data-on] .wch__opt[data-sel] { color: #0f7d45; }
+.wch__opt:focus-visible { outline: 2px solid #0f7d45; outline-offset: 2px; }
+
+.wch__state {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: #4a4340;
+  min-height: 2.9em;
+}
+
+.wch__calls { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; background: rgba(43, 38, 34, .1); border-radius: 6px; overflow: hidden; }
+
+.wch__call {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 12px;
+  padding: 11px 13px;
+  background: #fff;
+}
+.wch__intent { font-size: 13.5px; font-weight: 500; line-height: 1.35; }
+
+.wch__badge {
+  grid-row: 1;
+  grid-column: 2;
+  align-self: start;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  padding: 3px 9px;
+  border-radius: 999px;
+  color: #0a5530;
+  border: 1px solid rgba(15, 125, 69, .3);
+  background: rgba(15, 125, 69, .08);
+  transition: color 180ms var(--ease, ease), border-color 180ms var(--ease, ease), background-color 180ms var(--ease, ease);
+}
+.wch__call[data-out="asked"] .wch__badge { color: #8a5a10; border-color: rgba(154, 97, 0, .32); background: rgba(154, 97, 0, .09); }
+.wch__call[data-out="refused"] .wch__badge { color: #9c2d14; border-color: rgba(156, 45, 20, .32); background: rgba(156, 45, 20, .08); }
+
+.wch__why {
+  grid-column: 1 / -1;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: #6b625c;
+}
+
+.wch__foot { margin: 0; font-size: 12.5px; line-height: 1.5; color: #6b625c; }
+
+@media (max-width: 639px) {
+  .wch { padding: 18px; }
+  .wch__toggle { margin-left: 0; width: 100%; }
+  .wch__opt { flex: 1 1 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wch__opt, .wch__badge { transition: none; }
+}

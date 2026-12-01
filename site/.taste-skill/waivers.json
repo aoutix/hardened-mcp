@@ -1,0 +1,7 @@
+[
+  {
+    "check": "copy-headline",
+    "target": "h1#hero-h \"Permission control for AI agents\"",
+    "reason": "The owner chose this wording over one naming the category (\"policy gateway for MCP servers\") so that a reader with no technical background understands the first screen. Recorded as a standing decision in .agents/product-marketing.md v5. The category noun appears in the title, the meta description and the footer lede."
+  }
+]

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Not found — hardened-mcp</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#ebe5e3">
+<link rel="preload" href="assets/fonts/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/jetbrains-mono-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/fonts/fonts.css">
+<style>
+  :root { --bg:#ebe5e3; --ink:#2b2622; --muted:#4a4340; --accent:#0f7d45; }
+  * { box-sizing:border-box; }
+  body { margin:0; min-height:100svh; display:grid; place-items:center; background:var(--bg); color:var(--ink);
+         font:400 16px/1.65 "Manrope",system-ui,sans-serif; -webkit-font-smoothing:antialiased; }
+  .wrap { width:min(100% - 48px, 560px); padding:48px 0; }
+  .code { font-family:"JetBrains Mono",ui-monospace,monospace; font-size:13px; font-weight:500; color:var(--accent); letter-spacing:0.02em; }
+  h1 { font-size:clamp(30px,4.4vw,44px); line-height:1.08; letter-spacing:-0.035em; font-weight:500; margin:14px 0 10px; }
+  p { color:var(--muted); margin:0 0 26px; max-width:46ch; }
+  a.home { display:inline-block; background:var(--accent); color:#fff; text-decoration:none;
+           font-weight:500; padding:13px 22px; font-size:15px; }
+  a.home:hover { background:#0c6a3a; }
+  .alt { margin-top:22px; font-size:14px; color:var(--muted); }
+  .alt a { color:var(--accent); }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <div class="code">404</div>
+  <h1>Nothing is served here</h1>
+  <p>That address does not match a page on this site. It may have been mistyped, or it may never have existed.</p>
+  <a class="home" href="/">Go to the home page</a>
+  <p class="alt">Or try the <a href="/demo">demo</a>.</p>
+</main>
+<!-- Cloudflare Web Analytics: cookieless, no visitor identity. See /privacy. -->
+<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "8143976d9b38433c81bf070ea61b4529"}'></script>
+</body>
+</html>
