@@ -52,7 +52,7 @@ try {
 
   console.log("\n— the counts match the product —");
   ok("the hero says six checks", /Checks on every action\s*6/.test((await text()).replace(/\n/g, " ")));
-  ok("the hero says 2,892 tests", /2,892/.test(await text()));
+  ok("the hero says 2,800+ tests", /2,800\+/.test(await text()));
   ok("the console says ten screens", /ten screens in all/.test(await ev(`document.getElementById('console').innerText`)));
   ok("nine scanner rules are listed", (await ev(`document.querySelectorAll('#scanner .rule__id').length`)) === 9);
   ok("HMCP008 is gone", !/HMCP008/.test(await ev(`document.getElementById('scanner').innerText`)));
@@ -70,6 +70,11 @@ try {
   }
   ok("observe mode says it protects nothing", /protects nothing/.test(await ev(`document.getElementById('start').innerText`)));
   ok("the guided setup is named", /Seven steps, twenty tool servers.*eleven coding apps/s.test(await ev(`document.getElementById('start').innerText`)));
+  /* `npx hardened-mcp` opens the console on its guide; `hmcp-gateway adopt` is the terminal
+     path and does something else, so the command and the sentence have to move together */
+  ok("Try it now offers the console command", /npx hardened-mcp/.test(await ev(`document.querySelector('.close__cmd').textContent`)));
+  /* textContent, not innerText: the details is collapsed, so innerText stops at the summary */
+  ok("and describes the guide, not adopt", /setup guide in your browser/.test(await ev(`document.querySelector('.close__try').textContent`)));
   ok("the published self-audit is named", /Forty-three fixed, seven still open/.test(await ev(`document.getElementById('trust').innerText`)));
 
   console.log("\n— day one, and switched on —");
