@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="hardened-mcp">
+  <title>hardened-mcp</title>
+  <rect width="32" height="32" fill="#2b2622"/>
+  <defs>
+    <clipPath id="s">
+      <path d="M16 2.4 28.6 6.9v9.4c0 7-5.3 11.3-12.6 13.3C8.7 27.6 3.4 23.3 3.4 16.3V6.9z"/>
+    </clipPath>
+  </defs>
+  <path d="M16 2.4 28.6 6.9v9.4c0 7-5.3 11.3-12.6 13.3C8.7 27.6 3.4 23.3 3.4 16.3V6.9z" fill="#ebe5e3"/>
+  <rect x="0" y="13.6" width="32" height="4.8" fill="#0f7d45" clip-path="url(#s)"/>
+</svg>

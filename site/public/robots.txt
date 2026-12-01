@@ -1,0 +1,8 @@
+# hardened-mcp — https://aoutix.github.io/hardened-mcp
+# Everything here is meant to be read. /assets/ holds only the stylesheets and
+# scripts the pages need to render, so it stays crawlable: blocking it would stop
+# search engines rendering the site as a visitor sees it.
+User-agent: *
+Allow: /
+
+Sitemap: https://aoutix.github.io/hardened-mcp/sitemap.xml

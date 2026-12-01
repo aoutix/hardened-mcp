@@ -1,0 +1,18 @@
+node_modules
+dist
+shots
+/.agents/
+*.log
+.DS_Store
+
+# the checkers write their Chrome profiles and crops here; only the deal is worth keeping
+.taste-skill/*
+!.taste-skill/deal.md
+!.taste-skill/*.json
+
+# the gate's own run state is per-machine and changes every run; the waivers are a record
+# of decisions and stay tracked
+.taste-skill/build.json
+.taste-skill/build.done.json
+.taste-skill/gate.json
+.taste-skill/unarmed.json
