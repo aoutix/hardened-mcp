@@ -52,7 +52,7 @@ try {
 
   console.log("\n— the counts match the product —");
   ok("the hero says six checks", /Checks on every action\s*6/.test((await text()).replace(/\n/g, " ")));
-  ok("the hero says 2,800+ tests", /2,800\+/.test(await text()));
+  ok("the hero says 3,000+ tests", /3,000\+/.test(await text()));
   ok("the console says ten screens", /ten screens in all/.test(await ev(`document.getElementById('console').innerText`)));
   /* the version is printed twice. Pinning the number would fail every release, so the guard is
      that the two agree: a bump done in one place and not the other is the drift that happens. */
