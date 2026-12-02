@@ -516,7 +516,7 @@
   <section class="hero hero--split" aria-labelledby="hero-h">
     <div class="wrap"><div class="hero-text grid hero__grid">
       <div class="hero__text span-6">
-        <p class="hero__kicker">On npm at v0.2.4. You can read the source, and it runs on your own machine</p>
+        <p class="hero__kicker">On npm at v0.2.5. You can read the source, and it runs on your own machine</p>
         <h1 id="hero-h">Permission control for AI agents</h1>
         <p class="hero__lead">Your agent reaches your notes, your inbox and your database through MCP. hardened-mcp sits in between and checks every action first: reads go through, anything that changes or deletes waits for you.</p>
         <div class="btn-row">
@@ -968,11 +968,15 @@ head  <span data-ok>9f3c1a7e&hellip;</span>  keep this somewhere else
         <div class="faq span-6">
           <div class="faq__item">
             <h3>What has to change on either side?</h3>
-            <p>Nothing. The agent speaks ordinary MCP to the gateway, and the gateway speaks ordinary MCP to the servers behind it. You point the agent at the gateway.</p>
+            <p>Nothing. Both sides speak ordinary MCP; you point the agent at the gateway.</p>
           </div>
           <div class="faq__item">
             <h3>What does adopting it cost?</h3>
-            <p>One command. It reads the servers your client already has, across eleven coding tools including Claude Code, Claude Desktop, Cursor and VS Code, and shows what would change before writing. <code>--revert</code> undoes it.</p>
+            <p>One command. It reads the servers your client already has — eleven coding tools, Claude Code and Cursor among them — and shows what would change before writing. <code>--revert</code> undoes it.</p>
+          </div>
+          <div class="faq__item">
+            <h3>Can I use it with claude.ai or ChatGPT?</h3>
+            <p>Yes. Add it as a custom connector and the same rules cover those apps too.</p>
           </div>
           <div class="faq__item">
             <h3>What happens when a server adds a tool later?</h3>
@@ -980,7 +984,7 @@ head  <span data-ok>9f3c1a7e&hellip;</span>  keep this somewhere else
           </div>
           <div class="faq__item">
             <h3>Does it detect attacks?</h3>
-            <p>No. It denies by default and requires classification, and it arranges things so a server's claims about itself cannot widen what is permitted.</p>
+            <p>No. It denies by default and requires classification, so a server's claims about itself cannot widen what is permitted.</p>
           </div>
         </div>
         <div class="panel policy span-6 start-7" data-ui role="img" aria-label="The policy file that governs both the gateway and the scanner">
@@ -1025,7 +1029,7 @@ rules:
           <details class="close__try">
             <summary>Try it now</summary>
             <div class="close__soon">
-              <p class="close__soon-head">On npm, at version 0.2.4.</p>
+              <p class="close__soon-head">On npm, at version 0.2.5.</p>
               <p>One command opens the setup guide in your browser, already signed in. Seven steps, and it reads the servers your client already has before it changes anything.</p>
               <p class="close__cmd" aria-label="The command that opens the setup guide"><code>npx hardened-mcp</code></p>
               <p class="close__soon-foot">The demo runs the real engine, so what you see there is what it does.</p>

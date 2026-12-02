@@ -54,6 +54,16 @@ try {
   ok("the hero says six checks", /Checks on every action\s*6/.test((await text()).replace(/\n/g, " ")));
   ok("the hero says 2,800+ tests", /2,800\+/.test(await text()));
   ok("the console says ten screens", /ten screens in all/.test(await ev(`document.getElementById('console').innerText`)));
+  /* the version is printed twice. Pinning the number would fail every release, so the guard is
+     that the two agree: a bump done in one place and not the other is the drift that happens. */
+  {
+    /* textContent: the close sits in a collapsed details, which innerText does not reach */
+    const where = [".hero__kicker", ".close__soon-head"];
+    const vs = [];
+    for (const sel of where) vs.push((await ev(`document.querySelector('${sel}').textContent`)).match(/0\.\d+\.\d+/)?.[0]);
+    ok("the version is printed twice and agrees", vs.every(Boolean) && vs[0] === vs[1], vs.join(" vs "));
+  }
+  ok("the claude.ai connector is answered", /custom connector/.test(await ev(`document.getElementById('faq').innerText`)));
   ok("nine scanner rules are listed", (await ev(`document.querySelectorAll('#scanner .rule__id').length`)) === 9);
   ok("HMCP008 is gone", !/HMCP008/.test(await ev(`document.getElementById('scanner').innerText`)));
   ok("six checks are listed", (await ev(`document.querySelectorAll('#gates .gate').length`)) === 6);
