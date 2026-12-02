@@ -22,18 +22,19 @@ revoked, a tool whose advertised contract changed.
 
 ## One record
 
-Every key is always present except `observe` and `client`. A key that has no
-value is `null`, never absent.
+Every key is always present except `observe`, `client` and `via`. A key that
+has no value is `null`, never absent.
 
 | Key | Type | Meaning |
 | --- | --- | --- |
 | `ts` | string | ISO 8601, when the record was written |
 | `seq` | number | Position in this file, from 0, with no gaps |
 | `id` | string | A UUID for this record |
-| `actor` | string | Who made the call: an OS user, the literal `agent`, `gateway` for the gateway's own records, or `token:<sub>` once a verified token named the caller. Only the last is chosen from outside the deployment, which is why only the last is namespaced |
+| `actor` | string | Who made the call: an OS user, the literal `agent`, `gateway` for the gateway's own records, `token:<sub>` once a verified token named the caller, or `oauth:<person>` for a caller signed in through the gateway's own sign-in (the person the connect code was made for; the connection's own name is in `via.label`). Those two are namespaced so that a name a token or a connection carries can never read as an operating-system user or as `agent` |
 | `session` | string | One MCP session, not one process |
 | `component` | string | Which gateway, as `gateway:<name>` |
 | `client` | object or absent | The app that made the call, as it reports itself: `name` and, when sent, `version`. See "The client field" |
+| `via` | object or absent | The sign-in connection and app a call came through: `connection`, `client_id` and, when it has one, the connection's `label`. See "The via field" |
 | `tool` | string | The agent-facing tool name, or a resource URI for a relayed read |
 | `effect` | `"read"` \| `"write"` \| `"destructive"` \| null | What the tool does; null means nothing classified it |
 | `decision` | `"allow"` \| `"approve"` \| `"deny"` | What policy decided |
@@ -158,6 +159,33 @@ afterwards drops the whole key.
 The key is absent, not `null`, when the app named nothing, on records that are
 not about a call, and on every record written before this field existed. As
 with `observe`, that is what keeps older logs verifying.
+
+## The via field
+
+`via` appears when the caller signed in through the gateway's own sign-in (its
+OAuth authorization server) and presented the access token it was given, for
+example `{"connection": "conn_3k9…", "client_id": "dcr_…", "label": "Asha's laptop"}`:
+
+- `connection` is the connection the token belongs to: one sign-in by one
+  person in one app. Revoking it in the gateway ends every token it holds.
+- `client_id` is the app the token was issued to: a random id for an app that
+  registered itself, or an https URL for an app named by its metadata
+  document.
+- `label` is the name the connection was given when its connect code was
+  made, often the device or app ("Asha's laptop"). The person is in `actor`,
+  as `oauth:<person>`; the label is the fallback there only when no person
+  was recorded.
+
+Unlike `client`, these values come from the gateway's own token store, not
+from anything the app said about itself. It appears on the same records `client`
+does: those about a call.
+
+Each value has control and format characters removed and is capped
+(`connection` at 64 characters, `client_id` at 2048, `label` at 100). `label`
+is left out when the connection has no name. The whole key is absent, not
+`null`, when the caller did not come through the sign-in, when `connection`
+or `client_id` is missing, and on every record written before this field
+existed, which therefore still verify.
 
 ## Rotation
 

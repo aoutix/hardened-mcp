@@ -1,4 +1,4 @@
-import { approvalViolations, type ApprovalRow, type AuditRecord } from "hmcp-core";
+import { approvalViolations, expandPath, type ApprovalRow, type AuditRecord, type Policy } from "hmcp-core";
 
 /**
  * Rendering a parked approval for a human.
@@ -84,4 +84,24 @@ export function describeAuditRecord(r: AuditRecord): string[] {
   const detail = r.outcome === "error" ? r.error || r.reason : r.reason || r.error;
   if (r.decision !== "allow" || r.outcome !== "completed") lines.push(`${indent}${detail ?? ""}`);
   return lines;
+}
+
+/**
+ * The `authorization_server` block for `hardened-mcp policy`, in the same
+ * label-and-value lines as the rest of the effective settings.
+ */
+export function describeAuthorizationServer(policy: Policy): string[] {
+  const as = policy.authorization_server;
+  if (!as) return ["auth server:    not configured"];
+  if (!as.enabled) return ["auth server:    off (authorization_server.enabled: false)"];
+  const indent = " ".repeat(16);
+  return [
+    `auth server:    on, sign-in by ${as.sign_in}, kept in ${expandPath(as.store_path)}`,
+    `${indent}redirects to ${as.redirect_uris.length > 0 ? as.redirect_uris.join(", ") : "(nothing listed)"}` +
+      (as.allow_loopback_redirects ? ", and to any address on this machine" : ""),
+    `${indent}self-registration ${as.dcr.enabled ? `on (at most ${as.dcr.max_unused_clients} unused clients)` : "off"}; ` +
+      `metadata documents ${as.cimd.enabled ? `from ${as.cimd.allow_hosts.length > 0 ? as.cimd.allow_hosts.join(", ") : "(no hosts)"}` : "off"}`,
+    `${indent}access token ${as.access_token_seconds}s, sign in again after ${as.refresh_idle_days} days unused ` +
+      `or ${as.connection_max_days} days in all`
+  ];
 }

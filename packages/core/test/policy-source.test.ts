@@ -252,6 +252,8 @@ describe("the live/pinned contract", () => {
     audit: { audit: { path: "/tmp/other.jsonl" } },
     tenant: { tenant: { field: "org_id", source: { kind: "static", value: "acme" } } },
     admin: { admin: { scope: "hmcp.admin" } },
+    // Read once by the HTTP layer at startup; its refusals checked what was read then.
+    authorization_server: { authorization_server: { enabled: true } },
     tool_budget: { tool_budget: 7 }
   };
 

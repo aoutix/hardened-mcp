@@ -7,7 +7,45 @@ Versions follow [semver](https://semver.org/), with the pre-1.0 caveat that a
 `0.x` minor bump may change behaviour where a security finding requires it —
 each one is listed under **Changed** with what to do about it.
 
-## [0.2.4] - unreleased
+## [0.2.5] - unreleased
+
+### Added
+
+- **Add your toolbox to claude.ai or ChatGPT as a custom connector.** A
+  gateway served over HTTPS can now sign apps in itself, so claude.ai's
+  "Add custom connector" (and ChatGPT's) can use it as one connector in
+  front of all your servers: every call those apps make is checked against
+  your rules and recorded in Activity under the person who signed in.
+  Tested end to end with claude.ai.
+  - Turn it on with an `authorization_server` block in the policy and
+    `--public-url https://<your address>` (see "Connect claude.ai or
+    ChatGPT" in the README). It needs an HTTPS address in front of the
+    gateway; plain http only works on this computer.
+  - Each person signs in with a one-time connect code:
+    `hmcp-gateway connections code --label "<device>" --actor <person>`.
+    `connections list` and `connections revoke <id>` (or `--all`) show
+    and end connections; a revoked app is refused on its next call.
+  - The sign-in page says where you'll be sent back to (checked) and what
+    the app calls itself (not checked), and runs no scripts.
+  - Tokens last an hour and renew; a replayed one signs that connection
+    out. Only fingerprints of codes and tokens are stored, in a separate
+    locked file.
+  - Limits per address on registering, signing in and getting tokens, all
+    settable in the policy. Behind a reverse proxy, use `--trust-proxy`
+    (and `trusted_proxies` to name it).
+  - Activity records sign-ins, tokens and revocations, and each call names
+    the person (`oauth:<person>`) and which connection made it.
+- Calls from claude.ai connectors show as "Your AI app (calls itself Claude
+  Code or a claude.ai connector)": that is the name they report.
+
+### Changed
+
+- A gateway given a public address that isn't on this computer now
+  refuses to start unless something checks who is calling (a token, or
+  this sign-in), so a reverse proxy in front of it can't open every tool
+  to anyone.
+
+## [0.2.4] - 2026-11-30
 
 ### Added
 

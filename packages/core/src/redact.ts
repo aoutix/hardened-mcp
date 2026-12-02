@@ -8,7 +8,7 @@ import { setOwn } from "./canonical.js";
 
 /** Argument/field names whose values are never recorded. */
 export const SECRET_KEY_PATTERN =
-  /(^|[_\-.])(pass|passwd|password|passwords|passphrase|pwd|secret|secrets|token|tokens|apikey|api_key|accesskey|access_key|authorization|auth|credential|credentials|privatekey|private_key|session|sessionid|cookie|bearer|signature|otp|pin|ssn|cardnumber|card_number|creditcard|credit_card|cvv|cvc|client_secret|refresh_token|id_token)([_\-.]|$)/i;
+  /(^|[_\-.])(pass|passwd|password|passwords|passphrase|pwd|secret|secrets|token|tokens|apikey|api_key|accesskey|access_key|authorization|auth|credential|credentials|privatekey|private_key|session|sessionid|cookie|bearer|signature|otp|pin|ssn|cardnumber|card_number|creditcard|credit_card|cvv|cvc|client_secret|refresh_token|id_token|code_verifier)([_\-.]|$)/i;
 
 /**
  * A key with its camelCase boundaries spelled out: `userPassword` becomes
@@ -39,6 +39,10 @@ export interface SecretPattern {
  */
 export const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
   { id: "private-key", label: "pem private key", regex: /-----BEGIN [A-Z ]*PRIVATE KEY-----/ },
+  // The gateway's own sign-in secrets: access and refresh tokens, authorization
+  // codes, app secrets. Exactly 43 characters after the prefix. No leading \b, so
+  // one glued to a word (`token=x_hmcp_at_...`) is still caught.
+  { id: "hmcp-token", label: "hardened-mcp token", regex: /hmcp_(?:at|rt|ac|cs)_[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/ },
   { id: "aws-access-key", label: "aws access key id", regex: /\b(?:AKIA|ASIA|ABIA|ACCA)[0-9A-Z]{16}\b/ },
   { id: "github-token", label: "github token", regex: /\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{36,}\b/ },
   { id: "github-pat", label: "github fine-grained pat", regex: /\bgithub_pat_[A-Za-z0-9_]{22,}\b/ },

@@ -10,6 +10,7 @@ import {
   applyExposureChange,
   bearerToken,
   constantTimeEquals,
+  hasUserInfo,
   normalizeTenantKey,
   parseExposureChange,
   readBody,
@@ -20,6 +21,7 @@ import {
 } from "hmcp-core";
 import type { AuthInfo } from "@modelcontextprotocol/sdk/server/auth/types.js";
 import type { Gateway, GatewayAuthExtra } from "./gateway.js";
+import { OAUTH_ENDPOINT_PATHS } from "./authz/metadata.js";
 
 /**
  * Serving the gateway over HTTP instead of stdio.
@@ -94,6 +96,46 @@ export interface ServeHttpOptions {
    * exactly as it otherwise would.
    */
   readonly authenticate?: CallerAuthenticator;
+  /**
+   * The address clients reach this gateway at, such as
+   * `https://gateway.example.com`: what sits in front of it, not what it
+   * binds. Its host is added to `allowedHosts`, so unless that host is
+   * loopback, `/mcp` must authenticate callers or startup is refused.
+   * Required when the policy turns on the authorization server, which names
+   * this address in its sign-in pages and tokens.
+   */
+  readonly publicUrl?: string;
+  /**
+   * Believe a reverse proxy's `X-Forwarded-*` headers. This listener does not
+   * read it itself; the `serve` command also hands it to the authorization
+   * server's endpoints (`authorizationServerOptions`), which then count the
+   * last `X-Forwarded-For` entry as the caller for their rate limits -- but
+   * only from a proxy they believe: with no
+   * `authorization_server.trusted_proxies`, any peer on loopback or a private
+   * network; with that list, only its entries and loopback. One proxy is
+   * assumed.
+   */
+  readonly trustProxy?: boolean;
+}
+
+/** The `serve` command's deployment flags, before they are read. */
+export interface HttpDeploymentFlags {
+  readonly publicUrl?: string | undefined;
+  readonly trustProxy?: boolean | undefined;
+}
+
+/**
+ * `--public-url` and `--trust-proxy` as `serveHttp` takes them.
+ *
+ * The flag wins over `HMCP_PUBLIC_URL`, and an empty value is no value, so a
+ * variable exported as "" does not count as a URL someone chose.
+ */
+export function httpDeploymentOptions(
+  flags: HttpDeploymentFlags,
+  env: Readonly<Record<string, string | undefined>>
+): { publicUrl?: string; trustProxy: boolean } {
+  const publicUrl = flags.publicUrl || env["HMCP_PUBLIC_URL"] || undefined;
+  return { ...(publicUrl ? { publicUrl } : {}), trustProxy: flags.trustProxy === true };
 }
 
 /** One extra route on the gateway's listener. */
@@ -207,10 +249,23 @@ interface Session {
   lastSeen: number;
 }
 
-/** One string for "this tenant, this caller". The separator cannot occur in either. */
+/**
+ * One string for "this tenant, this caller". The separator cannot occur in the
+ * tenant or the actor, so the parts before the last one are never ambiguous.
+ *
+ * A caller the authenticator vouched for with a sign-in connection also has
+ * the connection id as a third part: one person signed in twice (two apps,
+ * two devices) is one actor with two connections, and one connection must
+ * never use the other's session.
+ * Verified-token and static-token owners are unchanged.
+ */
 function ownerOf(auth: AuthInfo | undefined): string | undefined {
   const extra = auth?.extra as Partial<GatewayAuthExtra> | undefined;
-  return extra?.tenant === undefined ? undefined : `${extra.tenant}\u0000${extra.actor ?? ""}`;
+  if (extra?.tenant === undefined) return undefined;
+  const owner = `${extra.tenant}\u0000${extra.actor ?? ""}`;
+  return extra.source === "authenticator" && typeof extra.connection === "string"
+    ? `${owner}\u0000${extra.connection}`
+    : owner;
 }
 
 export interface ServingHttp {
@@ -313,9 +368,214 @@ function extraRoutes(list: readonly ExtraRoute[]): Map<string, ExtraRoute> {
   return byPath;
 }
 
+/**
+ * The public URL, parsed, or a refusal to start.
+ *
+ * It has to be written exactly as its origin (one trailing "/" allowed), so
+ * there is one spelling of it: `url.origin` is what goes into the Host
+ * allowlist now, and it is the single issuer string later code must use.
+ * Anything the parser would quietly rewrite -- a case change, `127.1`, a
+ * default port, a missing "//", a backslash, an empty user name, trailing
+ * space -- is refused with the spelling to use instead.
+ */
+/**
+ * True for a host as the URL parser leaves it that is a DNS name (lower-case
+ * letters, digits, hyphens, dots; no empty label, no trailing dot), a dotted
+ * IPv4 address, or a bracketed IPv6 address.
+ */
+function isHostName(host: string): boolean {
+  if (/^\[[0-9a-f:.]+\]$/.test(host)) return true;
+  if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)) return true;
+  // `_` inside a label is allowed: not a valid internet name, but Docker and
+  // Compose service names (hmcp_gateway) use it, and it can't break a quoted
+  // header value the way `"` could.
+  return /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9_-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9_-]{0,61}[a-z0-9])?)*$/.test(host);
+}
+
+export function parsePublicUrl(raw: string): URL {
+  let url: URL | undefined;
+  try {
+    url = new URL(raw);
+  } catch {
+    url = undefined;
+  }
+  if (!url || (url.protocol !== "https:" && url.protocol !== "http:")) {
+    throw new Error(
+      `the public URL ${JSON.stringify(raw)} is not an absolute http(s) URL. Give the address clients use ` +
+        `to reach this gateway, such as --public-url https://gateway.example.com`
+    );
+  }
+  if (url.hostname.includes("*")) {
+    throw new Error(`the public URL ${JSON.stringify(raw)} has a wildcard in its host; give the one address clients use`);
+  }
+  /*
+   * The parser lets through hosts such as `gw"x.example.com`. This URL is
+   * written into headers (`WWW-Authenticate: ... resource_metadata="..."`)
+   * and documents, where a quote would end a value early, so only a DNS name
+   * or an IP address is accepted.
+   */
+  if (!isHostName(url.hostname)) {
+    throw new Error(
+      `the public URL ${JSON.stringify(raw)} has a host that is not a DNS name or an IP address; ` +
+        `give the address clients use, such as https://gateway.example.com`
+    );
+  }
+  const written = raw.endsWith("/") ? raw.slice(0, -1) : raw;
+  if (written !== url.origin) {
+    const extras = [
+      url.pathname !== "/" ? "a path" : undefined,
+      raw.includes("?") ? "a query" : undefined,
+      raw.includes("#") ? "a fragment" : undefined,
+      url.username !== "" || url.password !== "" || hasUserInfo(raw) ? "a user name or password" : undefined
+    ].filter((part): part is string => part !== undefined);
+    throw new Error(
+      `the public URL ${JSON.stringify(raw)} ` +
+        (extras.length > 0 ? `has ${extras.join(" and ")}` : `is not written the way it will be compared`) +
+        `; give only the scheme, host and port, written as ${url.origin}`
+    );
+  }
+  return url;
+}
+
+/** True when the public URL names this machine, so only this machine's clients use it. */
+function isLoopbackUrl(url: URL): boolean {
+  return isLoopback(url.hostname.replace(/^\[|\]$/g, ""));
+}
+
+/** Fixed text for each refusal below, so the fix is always named the same way. */
+const OR_TURN_IT_OFF = "or set authorization_server.enabled: false in the policy";
+
+/**
+ * Refuse to start an authorization server that is set up in a way it cannot
+ * be run safely. Each one is a configuration a request should never be the
+ * first to discover.
+ */
+function refuseAuthorizationServerSetup(
+  gateway: Gateway,
+  options: Pick<ServeHttpOptions, "publicUrl" | "bearerToken" | "host">,
+  publicUrl: URL | undefined
+): void {
+  if (!publicUrl) {
+    throw new Error(
+      `the policy turns on the gateway's authorization server (authorization_server), but no public URL was ` +
+        `given. Start the gateway with --public-url https://<the address clients use>, or set HMCP_PUBLIC_URL. ` +
+        `Sign-in pages and tokens name that address, so it cannot be guessed from a request.`
+    );
+  }
+  if (publicUrl.protocol !== "https:" && !isLoopbackUrl(publicUrl)) {
+    throw new Error(
+      `the public URL ${JSON.stringify(options.publicUrl)} is not https, and the authorization server sends ` +
+        `sign-ins and tokens through it. Put the gateway behind TLS and give its https:// address; plain http ` +
+        `is accepted only for localhost, 127.0.0.1 or [::1].`
+    );
+  }
+  /*
+   * Plain http is allowed only for a gateway that only this machine reaches.
+   * The sign-in cookie then goes without `Secure` (see ./authz/authorize.ts),
+   * so a bind other machines can reach would send it, and the sign-in, over
+   * the network in the clear.
+   */
+  const bind = options.host ?? "127.0.0.1";
+  if (publicUrl.protocol === "http:" && !isLoopback(bind)) {
+    throw new Error(
+      `the public URL ${publicUrl.origin} is plain http, which is accepted only on this machine, but the gateway ` +
+        `would listen on ${bind}, where other machines can reach it and its sign-in would cross the network ` +
+        `unencrypted. Listen on 127.0.0.1 (leave out --host), or put the gateway behind TLS and give its ` +
+        `https:// address as the public URL.`
+    );
+  }
+  if (options.bearerToken !== undefined) {
+    throw new Error(
+      `HMCP_GATEWAY_TOKEN is set and the policy turns on the authorization server. /mcp would then have two ` +
+        `ways in, a shared token and a sign-in, and which one says who is calling would be ambiguous. ` +
+        `Unset HMCP_GATEWAY_TOKEN, ${OR_TURN_IT_OFF}.`
+    );
+  }
+  if (gateway.tenantConfig?.source.kind === "jwt-verified") {
+    throw new Error(
+      `the policy verifies callers' tokens itself (tenant.source.kind "jwt-verified") and also turns on the ` +
+        `authorization server. Those are two ways of deciding who is calling, and the gateway will not guess ` +
+        `which one wins. Remove the tenant block to use the authorization server, ${OR_TURN_IT_OFF} to keep ` +
+        `verifying tokens from your own identity provider.`
+    );
+  }
+  // Any other kind names one tenant for the whole process. The listener's own refusal of those says
+  // "use jwt-verified", which the check above refuses, so this one says what would actually work.
+  const tenantKind = gateway.tenantConfig?.source.kind;
+  if (tenantKind !== undefined) {
+    throw new Error(
+      `the policy names a tenant (tenant.source.kind "${tenantKind}") and turns on the authorization server. ` +
+        `With the authorization server, who is calling comes from each person's sign-in, and this version keeps ` +
+        `every connection in one tenant, so a tenant block cannot be honoured. Remove the tenant block, ` +
+        `${OR_TURN_IT_OFF}.`
+    );
+  }
+  if (gateway.adminConfig) {
+    throw new Error(
+      `the policy has an "admin" block and turns on the authorization server. The admin API trusts tokens ` +
+        `from your own identity provider, which the authorization server does not combine with its own. ` +
+        `Remove the admin block and use "hmcp-gateway exposure" instead, ${OR_TURN_IT_OFF}.`
+    );
+  }
+  const passthrough = gateway.passthroughUpstreams;
+  if (passthrough.length > 0) {
+    throw new Error(
+      `credential_passthrough is on for ${passthrough.join(", ")} and the policy turns on the authorization ` +
+        `server. A token the authorization server issues is for this gateway alone and is never passed on, ` +
+        `so ${passthrough.length === 1 ? "that server" : "those servers"} would get no credential from the ` +
+        `caller. Turn credential_passthrough off in gateway.yaml, ${OR_TURN_IT_OFF}.`
+    );
+  }
+}
+
+/**
+ * Every startup refusal that comes with the policy's authorization server, run
+ * on its own: the `serve` command calls it before opening the sign-in store,
+ * so a start that will be refused creates no store file. `serveHttp` runs the
+ * same checks again. Nothing happens when the block is absent or off.
+ */
+export function checkAuthorizationServerSetup(
+  gateway: Gateway,
+  options: Pick<ServeHttpOptions, "publicUrl" | "bearerToken" | "host">
+): void {
+  if (gateway.authorizationServerConfig?.enabled !== true) return;
+  const publicUrl = options.publicUrl === undefined ? undefined : parsePublicUrl(options.publicUrl);
+  refuseAuthorizationServerSetup(gateway, options, publicUrl);
+}
+
 export async function serveHttp(gateway: Gateway, options: ServeHttpOptions): Promise<ServingHttp> {
   const host = options.host ?? "127.0.0.1";
   const log = options.log ?? ((line: string) => void process.stderr.write(`${line}\n`));
+
+  /*
+   * The authorization server's settings, read once: a reload that changes
+   * the block is refused like any other startup setting, so what is checked
+   * here is what runs. Absent or `enabled: false`, nothing below differs
+   * from a gateway without the block.
+   */
+  const publicUrl = options.publicUrl === undefined ? undefined : parsePublicUrl(options.publicUrl);
+  if (gateway.authorizationServerConfig?.enabled === true) {
+    refuseAuthorizationServerSetup(gateway, options, publicUrl);
+    /*
+     * With the block on, the sign-in is the only way in: the shared token and
+     * verified tokens are refused above. So /mcp must be given the
+     * authenticator, and the listener the sign-in routes, or it would start
+     * checking nobody. `authorizationServerOptions` makes both; this is a
+     * caller that forgot to pass them.
+     */
+    const given = new Set((options.routes ?? []).map((route) => route.path));
+    const missing = [OAUTH_ENDPOINT_PATHS.authorize, OAUTH_ENDPOINT_PATHS.decision, OAUTH_ENDPOINT_PATHS.token].filter(
+      (path) => !given.has(path)
+    );
+    if (!options.authenticate || missing.length > 0) {
+      throw new Error(
+        `the policy turns on the authorization server, but serveHttp was not given ` +
+          (!options.authenticate ? `its authenticator for /mcp` : `its sign-in routes (${missing.join(", ")})`) +
+          `. Without them /mcp would check nobody. Pass what authorizationServerOptions returns as the routes ` +
+          `and authenticate options, ${OR_TURN_IT_OFF}.`
+      );
+    }
+  }
 
   /*
    * Refuse to start rather than serve many tenants out of one scope.
@@ -369,7 +629,15 @@ export async function serveHttp(gateway: Gateway, options: ServeHttpOptions): Pr
         `Generate one with: openssl rand -base64 32`
     );
   }
-  if (!isLoopback(host) && !verifier && !staticToken) {
+  const authenticate = options.authenticate;
+  /*
+   * The gateway's own sign-in counts as authentication: startup has checked
+   * above that its authenticator is there, and it refuses every caller it
+   * does not vouch for (see the end of `handle`). A plug-in authenticator
+   * given without the block does not count here, as before.
+   */
+  const signInServed = gateway.authorizationServerConfig?.enabled === true;
+  if (!isLoopback(host) && !verifier && !staticToken && !signInServed) {
     throw new Error(
       `refusing to listen on ${host} with no way to authenticate callers: anyone who can reach that ` +
         `address would be able to call every tool this policy allows. Set HMCP_GATEWAY_TOKEN to a secret ` +
@@ -377,14 +645,31 @@ export async function serveHttp(gateway: Gateway, options: ServeHttpOptions): Pr
         `or bind to 127.0.0.1.`
     );
   }
+  /*
+   * The same rule for a public URL, whatever the bind address. A reverse
+   * proxy on this machine connects over loopback and passes the public Host
+   * through, so a loopback bind is no protection once that Host is answered:
+   * the internet would get every tool this policy allows.
+   */
+  if (publicUrl && !isLoopbackUrl(publicUrl) && !verifier && !staticToken && !authenticate) {
+    throw new Error(
+      `refusing to answer to ${publicUrl.origin} with no way to authenticate callers: a reverse proxy in front ` +
+        `of this gateway would let anyone who can reach that address call every tool this policy allows. Set ` +
+        `HMCP_GATEWAY_TOKEN to a secret (openssl rand -base64 32) and have clients send it as ` +
+        `"Authorization: Bearer <token>", configure tenant.source.kind "jwt-verified", or leave out the ` +
+        `public URL (--public-url, HMCP_PUBLIC_URL).`
+    );
+  }
   const routes = extraRoutes(options.routes ?? []);
-  const authenticate = options.authenticate;
   const allowedOrigins = new Set(options.allowedOrigins ?? []);
   const maxSessions = options.maxSessions ?? DEFAULT_MAX_SESSIONS;
   const idleMs = options.sessionIdleMs ?? DEFAULT_IDLE_MS;
-  const allowed = new Set(
-    (options.allowedHosts ?? ["127.0.0.1", "localhost", "[::1]"]).map((h) => h.toLowerCase())
-  );
+  const allowed = new Set((options.allowedHosts ?? ["127.0.0.1", "localhost", "[::1]"]).map((h) => h.toLowerCase()));
+  // The public URL's host is a name this gateway was deployed under by definition. Said, because it widens.
+  if (publicUrl && !allowed.has(publicUrl.hostname)) {
+    allowed.add(publicUrl.hostname);
+    log(`[hmcp-gateway] also answering to host ${publicUrl.hostname} (from the public URL ${publicUrl.origin})`);
+  }
   const sessions = new Map<string, Session>();
 
   function drop(id: string): void {
@@ -845,6 +1130,8 @@ export async function serveHttp(gateway: Gateway, options: ServeHttpOptions): Pr
     }
   }
 
+  // Every refusal has passed: a gateway.yaml reload must now keep to what startup allowed.
+  gateway.markServingSignIn();
   await new Promise<void>((resolve) => http.listen(options.port, host, resolve));
   const address = http.address();
   const port = typeof address === "object" && address ? address.port : options.port;

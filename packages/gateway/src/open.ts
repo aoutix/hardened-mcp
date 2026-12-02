@@ -25,11 +25,7 @@ export interface OpenedGateway {
  * read a log the gateway was not writing.
  */
 export function openGateway(configPath: string, options: Pick<GatewayOptions, "notify"> = {}): OpenedGateway {
-  const full = expandPath(configPath);
-  const base = dirname(full);
-  // Judged on the path as given, before expansion flattened the difference
-  // between the fallback and one somebody typed.
-  const { config, policy } = loadGatewayConfig(full, { typed: configPath !== DEFAULT_CONFIG_PATH });
+  const { config, policy, base, full } = readGatewayFiles(configPath);
   // `configPath` is what a running gateway watches for servers being added or removed.
   return {
     gateway: new Gateway({ config, policy, cwd: base, policyPath: full, configPath: full, ...options }),
@@ -37,4 +33,18 @@ export function openGateway(configPath: string, options: Pick<GatewayOptions, "n
     policy,
     base
   };
+}
+
+/**
+ * The config and policy, and the directory relative paths in them are read
+ * against, exactly as `openGateway` reads them, without building a gateway.
+ * For commands that only need a setting from the policy.
+ */
+export function readGatewayFiles(configPath: string): Omit<OpenedGateway, "gateway"> & { readonly full: string } {
+  const full = expandPath(configPath);
+  const base = dirname(full);
+  // Judged on the path as given, before expansion flattened the difference
+  // between the fallback and one somebody typed.
+  const { config, policy } = loadGatewayConfig(full, { typed: configPath !== DEFAULT_CONFIG_PATH });
+  return { config, policy, base, full };
 }

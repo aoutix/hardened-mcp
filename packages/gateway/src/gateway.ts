@@ -16,6 +16,7 @@ import {
   ACTOR_GATEWAY,
   ApprovalBroker,
   type AuditClient,
+  type AuditVia,
   cleanClientInfo,
   ApprovalStore,
   AuditLog,
@@ -284,6 +285,15 @@ export interface GatewayAuthExtra {
    * to an upstream. Whatever a plug-in puts here is overwritten.
    */
   readonly source?: "authenticator";
+  /**
+   * The gateway's own sign-in: the connection the caller's token belongs to,
+   * the app it was issued to, and the name the connection was given. Read
+   * only when `source` is "authenticator", and then only to go into the
+   * audit record as `via`.
+   */
+  readonly connection?: string;
+  readonly client_id?: string;
+  readonly label?: string;
 }
 
 export interface CallContext {
@@ -320,6 +330,12 @@ export interface CallContext {
    * records and never used to decide anything.
    */
   readonly client: AuditClient | undefined;
+  /**
+   * The sign-in connection and app this call came through, when the HTTP
+   * layer's authenticator vouched for the caller. From the gateway's own
+   * token store, so unlike `client` it is not self-reported. Audit only.
+   */
+  readonly via: AuditVia | undefined;
 }
 
 /**
@@ -829,12 +845,13 @@ export class Gateway {
         // A server edit made after the refusal is applied on its own: the
         // refused setting must not freeze every later "Save and turn on".
         // The digest stays the old one, since the file as a whole is not in force.
-        if (change.upstreams) {
+        if (change.upstreams && !this.refusedPassthrough(change.upstreams.config, change.refusal)) {
           await this.reconcile(change.upstreams.config);
           this.configSource?.accept(change.upstreams.config);
         }
         break;
       case "apply": {
+        if (this.refusedPassthrough(change.config)) break;
         await this.reconcile(change.config);
         this.configSource?.accept(change.config);
         this.refusal = null;
@@ -850,6 +867,50 @@ export class Gateway {
       }
     }
     if (this.serving) this.publishLiveState();
+  }
+
+  /**
+   * Refuses, and says so, a gateway.yaml change that turns on
+   * credential_passthrough while this process serves the policy's
+   * authorization server over HTTP: startup refuses that combination, so a
+   * live edit must not reach it. Over stdio the block is ignored (there is no
+   * sign-in to serve), so there is nothing to refuse.
+   *
+   * `earlier` is a restart-only refusal the same change already carries
+   * (from `ConfigSource`); it is kept, with this one after it, so neither
+   * reason is lost.
+   */
+  private refusedPassthrough(next: GatewayConfig, earlier?: string): boolean {
+    if (!this.servesSignIn) return false;
+    const before = new Set(this.passthroughUpstreams);
+    const added = next.upstreams
+      .filter((u) => u.transport === "http" && u.credential_passthrough.enabled && !before.has(u.name))
+      .map((u) => u.name);
+    if (added.length === 0) return false;
+    const reason =
+      `gateway.yaml turns on credential_passthrough for ${added.join(", ")}, but this gateway serves its own ` +
+      `sign-in (authorization_server), and a token from that sign-in is never passed on to a server. The ` +
+      `server changes in gateway.yaml were not applied; the servers already running are unchanged. Turn ` +
+      `credential_passthrough off in gateway.yaml, or set authorization_server.enabled: false in the policy ` +
+      `and restart the gateway.`;
+    this.refusal = earlier ? `${earlier} Also: ${reason}` : reason;
+    this.log(`[hmcp-gateway] ${reason}`);
+    return true;
+  }
+
+  /**
+   * True once `serveHttp` has started this gateway with the policy's
+   * authorization server on. Set only after every startup refusal passed.
+   */
+  private servesSignIn = false;
+
+  /**
+   * Called by `serveHttp` when it starts serving with the policy's
+   * authorization server on. From then on a gateway.yaml reload that turns
+   * on credential_passthrough is refused, as startup would refuse it.
+   */
+  markServingSignIn(): void {
+    if (this.policy.authorization_server?.enabled === true) this.servesSignIn = true;
   }
 
   /** Each server's state, as the console shows it. */
@@ -1260,7 +1321,8 @@ export class Gateway {
       tenant: ctx.scope.tenant || null,
       actor: ctx.actor,
       session,
-      client: ctx.client
+      client: ctx.client,
+      via: ctx.via
     });
 
     if (quarantine) {
@@ -1715,6 +1777,7 @@ export class Gateway {
           tenant: ctx.tenantValue ?? null,
           session: ctx.session,
           client: ctx.client,
+          via: ctx.via,
           rule_id: entry ? "HMCP005" : "gateway.unknown-tool",
           reason: entry ? "tool is hidden by gateway policy" : "no such tool"
         });
@@ -1803,6 +1866,7 @@ export class Gateway {
             actor: ctx.actor,
             session,
             client: ctx.client,
+            via: ctx.via,
             duration_ms: Date.now() - started
           });
           return result as { contents: unknown[] };
@@ -1818,6 +1882,7 @@ export class Gateway {
             actor: ctx.actor,
             session,
             client: ctx.client,
+            via: ctx.via,
             duration_ms: Date.now() - started
           });
           throw err;
@@ -1867,6 +1932,7 @@ export class Gateway {
           actor: ctx.actor,
           session,
           client: ctx.client,
+          via: ctx.via,
           duration_ms: Date.now() - started
         });
         return result as { messages: unknown[] };
@@ -2167,7 +2233,17 @@ export class Gateway {
        */
       credential:
         auth?.token && auth.extra?.source === undefined ? { token: auth.token, tenant: tenantValue } : undefined,
-      client: this.clientOf(server)
+      client: this.clientOf(server),
+      via:
+        auth?.extra?.source === "authenticator" &&
+        typeof auth.extra.connection === "string" &&
+        typeof auth.extra.client_id === "string"
+          ? {
+              connection: auth.extra.connection,
+              client_id: auth.extra.client_id,
+              ...(typeof auth.extra.label === "string" ? { label: auth.extra.label } : {})
+            }
+          : undefined
     };
   }
 
@@ -2209,6 +2285,18 @@ export class Gateway {
   /** Who may administer this gateway, if anyone. Absent means no surface. */
   get adminConfig(): Policy["admin"] {
     return this.policy.admin;
+  }
+
+  /** The gateway's own authorization server settings, if the policy has the block. */
+  get authorizationServerConfig(): Policy["authorization_server"] {
+    return this.policy.authorization_server;
+  }
+
+  /** The upstreams configured to receive the caller's own token, by name. */
+  get passthroughUpstreams(): string[] {
+    return this.config.upstreams
+      .filter((u) => u.transport === "http" && u.credential_passthrough.enabled)
+      .map((u) => u.name);
   }
 
   /** This gateway's component, for records an admin action writes. */
@@ -2488,7 +2576,8 @@ export class Gateway {
         tenantValue: ctx.tenantValue,
         actor: ctx.actor,
         session: ctx.session,
-        client: ctx.client
+        client: ctx.client,
+        via: ctx.via
       },
       {
         tool: entry.localName,

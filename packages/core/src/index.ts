@@ -28,6 +28,7 @@ export * from "./resolve.js";
 export * from "./registry.js";
 export * from "./audit.js";
 export * from "./approvals.js";
+export * from "./oauth-store.js";
 export * from "./egress.js";
 export * from "./ip.js";
 export * from "./tenant.js";

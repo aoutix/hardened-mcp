@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findSecrets, redact, redactArgs } from "../src/index.js";
+import { findSecrets, redact, redactArgs, redactText } from "../src/index.js";
 
 describe("key-based redaction", () => {
   it("removes values under secret-sounding keys", () => {
@@ -116,5 +116,53 @@ describe("findSecrets", () => {
 
   it("returns nothing for clean prose", () => {
     expect(findSecrets("Returns the list of pets for the current organization.")).toEqual([]);
+  });
+});
+
+describe("the gateway's own sign-in tokens", () => {
+  // Shaped like what OAuthStore mints: a prefix and 43 base64url characters.
+  const access = "hmcp_at_" + "Ab-_9".repeat(8) + "xyz";
+  const refresh = "hmcp_rt_" + "Zq_-3".repeat(8) + "k0p";
+  const secret = "hmcp_cs_" + "Mn0_-".repeat(8) + "abc";
+  const code = "hmcp_ac_" + "Qw_-7".repeat(8) + "e5f";
+
+  it("are found wherever they sit, whatever the key is called", () => {
+    for (const value of [access, refresh, secret, code]) {
+      expect(findSecrets(`header was ${value} today`).map((h) => h.patternId)).toContain("hmcp-token");
+      expect(redactArgs({ note: value })["note"]).toBe("[redacted:hmcp-token]");
+    }
+  });
+
+  it("are cut out of free text, leaving the rest", () => {
+    const out = redactText(`refresh with ${refresh} failed; access ${access} expired`);
+    expect(out).not.toContain(refresh);
+    expect(out).not.toContain(access);
+    expect(out).toContain("failed; access");
+  });
+
+  it("are found glued to a word, where a word boundary would miss them", () => {
+    expect(redactText(`token=x_${access};`)).toBe("token=x_[redacted:hmcp-token];");
+  });
+
+  it("match only the exact length the store mints", () => {
+    expect(findSecrets("hmcp_at_" + "a".repeat(42))).toEqual([]);
+    expect(findSecrets("hmcp_at_" + "a".repeat(44))).toEqual([]);
+    expect(findSecrets("hmcp_at_" + "a".repeat(43)).map((h) => h.patternId)).toContain("hmcp-token");
+  });
+
+  it("leave a bare prefix or an ordinary identifier alone", () => {
+    expect(findSecrets("tokens start with hmcp_at_ and then random text")).toEqual([]);
+    expect(findSecrets("the hmcp_atlas_config setting")).toEqual([]);
+  });
+
+  it("hide a PKCE verifier by its key, but not ordinary arguments named code", () => {
+    const out = redactArgs({ code_verifier: "v", codeVerifier: "v", code: "print(1)", country_code: "NL", status_code: 200 });
+    expect(out).toEqual({
+      code_verifier: "[redacted:key]",
+      codeVerifier: "[redacted:key]",
+      code: "print(1)",
+      country_code: "NL",
+      status_code: 200
+    });
   });
 });

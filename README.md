@@ -394,6 +394,76 @@ the gateway answers to, which is what closes DNS rebinding. A request that carri
 is refused unless `--allow-origin` names it, so a page in a browser cannot drive the gateway
 unless you said it could.
 
+`--public-url https://gateway.example.com` (or `HMCP_PUBLIC_URL`) is the address clients reach
+the gateway at, as opposed to the one it binds; its host is added to the names it answers to, and
+the gateway says so when it starts. Because a reverse proxy on the same machine connects over
+loopback, a public URL whose host is not loopback needs callers to be authenticated
+(`HMCP_GATEWAY_TOKEN`, a `jwt-verified` tenant, or the gateway's own sign-in below), or the gateway
+refuses to start. It must be
+written as a bare origin, exactly as it will be compared. `--trust-proxy` says a reverse proxy in
+front sets `X-Forwarded-For`. Only the authorization server's sign-in endpoints read it, for their
+per-caller rate limits: they count the header's last entry as the caller, and only when the
+connection comes from a proxy they believe. With no `authorization_server.trusted_proxies` list,
+that is any address on loopback or a private network, so the whole private network is trusted;
+with a list, only the addresses on it and loopback. One proxy is assumed; behind two, callers share
+the outer one's allowance. Over stdio both flags are ignored with a warning.
+
+### Connect claude.ai or ChatGPT
+
+**New in this version, and not yet tried by many people.** The gateway can be added to claude.ai or
+ChatGPT as a custom connector. Each person signs in once, with a one-time code you give them, and
+every call they make is recorded under their name.
+
+1. **Turn on the sign-in.** Add `authorization_server: {}` to the policy (the settings are
+   [below](#the-gateways-own-sign-in)). Keep the store in a folder only you can read.
+2. **Run the gateway behind HTTPS.** claude.ai and ChatGPT connect from the internet, so put the
+   gateway behind a reverse proxy with a TLS certificate, and tell it the address they use:
+
+   ```bash
+   npx hmcp-gateway -c gateway.yaml --http 7878 --public-url https://tools.example.com --trust-proxy
+   ```
+
+   Do not set `HMCP_GATEWAY_TOKEN`: the sign-in is the way in, and the gateway refuses to start with
+   both.
+3. **Make a code for the person connecting:**
+
+   ```bash
+   npx hmcp-gateway connections code -c gateway.yaml --label "Asha's laptop" --actor asha@example.com \
+     --public-url https://tools.example.com
+   ```
+
+   It prints a code like `ABCDE-FGHJK-MNP` once. The code works one time and stops working after
+   10 minutes. `--actor` is the name the audit log will use (it defaults to the label).
+4. **Add the connector.** In claude.ai or ChatGPT, add a custom connector with the URL
+   `https://tools.example.com/mcp`. The app opens the gateway's sign-in page.
+5. **Type the code** on that page and choose Allow. The page says where you will be sent back to
+   (for example claude.ai), shows the name the app gave itself (marked as unchecked), and says what
+   the app gets: the tools the policy allows, with every call recorded. Choose Deny if you did not
+   start this yourself. That matters because the page cannot tell whose session it is sending you
+   back to: claude.ai and ChatGPT each use one return address for everyone, so someone could start a
+   sign-in in their own account and send you the link. If you type your code there, their account
+   gets the tools, recorded under your name.
+
+**What gets recorded**, in the gateway's audit log: each code made (who made it and for whom, never
+the code), each sign-in allowed, denied or locked after five wrong codes, each token issued,
+refreshed or revoked, and every tool call, with the actor `oauth:<person>` and the connection it
+came through. Deny and lockout records are written for someone who has not signed in, so each
+address adds at most 10 an hour; past that they go to the gateway's log only.
+
+**Limits on the sign-in page.** Per address: 20 page opens and 60 form posts a minute, and at most
+10 sign-ins open at once (`max_open_sign_ins_per_ip`), so one address cannot use up the 1000 open
+sign-ins the whole gateway allows. Behind a reverse proxy, start with `--trust-proxy` so these
+count each person, not the proxy.
+
+**Revoking.** `npx hmcp-gateway connections list -c gateway.yaml` shows who is connected and when
+each connection was last used. `connections revoke <id>` ends one connection; `connections revoke
+--all` ends every connection, unused code and open sign-in page. A revoked connection's tokens stop
+working on their next use; the person has to sign in again with a new code.
+
+Not yet supported: apps that identify themselves by a web address (client ID metadata documents);
+they get a page saying so, and the gateway does not offer it in its discovery document. One tenant
+only: a policy with a `tenant` block is refused while the sign-in is on.
+
 ## Reviewing and auditing
 
 ```bash
@@ -865,6 +935,51 @@ the thing standing between the edit and the effect.
 > scheme — so supporting the old framing cannot let an old digest release a new row. No new row
 > is written under it and approvals expire, so it stops matching anything within minutes of an
 > upgrade.
+
+### The gateway's own sign-in
+
+An optional block for an OAuth authorization server built into the gateway, so an AI app can add
+it as a connector and a person signs in once with a connect code (see
+[Connect claude.ai or ChatGPT](#connect-claudeai-or-chatgpt)). With the block on (`enabled: true`,
+the default once the block is written), the gateway serves the sign-in over HTTP, and `/mcp` accepts
+only the tokens it issues. Without the block, or with `enabled: false`, nothing changes.
+
+```yaml
+authorization_server:
+  enabled: true                  # the default once the block is written
+  store_path: ~/.hmcp/oauth-server.sqlite
+  sign_in: connect-code          # the only kind so far
+  redirect_uris:                 # https, written exactly as a parser would; no fragment, no user
+                                 # name or password; http only to localhost, 127.0.0.1, [::1]
+    - https://claude.ai/api/mcp/auth_callback
+    - https://claude.com/api/mcp/auth_callback
+    - https://chatgpt.com/connector_platform_oauth_redirect
+  allow_loopback_redirects: false
+  dcr:  { enabled: true, max_unused_clients: 500 }   # clients may register themselves
+  cimd: { enabled: true, allow_hosts: [claude.ai, claude.com, chatgpt.com] }  # public DNS names
+  access_token_seconds: 3600     # 300 to 86400
+  refresh_idle_days: 30          # 1 to 90, and no more than connection_max_days
+  connection_max_days: 90        # 1 to 365
+  rate_limits:                   # per caller, in memory, per process
+    token_per_client: { limit: 60, window_seconds: 60 }    # per app; per app and address if public
+    token_per_ip:     { limit: 120, window_seconds: 60 }
+    register_per_ip:  { limit: 60, window_seconds: 3600 }
+    revoke_per_ip:    { limit: 60, window_seconds: 60 }
+    authorize_per_ip: { limit: 20, window_seconds: 60 }    # opening the sign-in page
+    decision_per_ip:  { limit: 60, window_seconds: 60 }    # the sign-in page's Allow/Deny form
+  max_open_sign_ins_per_ip: 10   # sign-in pages one address may have open at once (1 to 1000)
+  trusted_proxies: []            # with --trust-proxy: empty trusts loopback and private networks;
+                                 # a list (addresses or CIDR ranges) trusts only it and loopback
+```
+
+With it on, the gateway refuses to start over HTTP for any of these, each naming the fix:
+no `--public-url`; a public URL that is not `https` (except on localhost, 127.0.0.1 or [::1]) or
+that has a path, query, fragment, or user name or password; a plain-http public URL with a bind
+other machines can reach (`--host`); `HMCP_GATEWAY_TOKEN` set; a `tenant`
+block of any kind; an `admin` block; or any upstream with `credential_passthrough` on. Over stdio
+the block is ignored with a warning. It is read once at startup, so a policy reload that changes it
+is refused and needs a restart, like `tenant` and `audit`; and while it is on, a `gateway.yaml`
+edit that turns on `credential_passthrough` is not applied either.
 
 ## Scanner rules
 

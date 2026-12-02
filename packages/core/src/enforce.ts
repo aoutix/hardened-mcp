@@ -3,7 +3,7 @@ import { decide } from "./decide.js";
 import { EgressDenied } from "./egress.js";
 import { EXPOSURE_RULE } from "./exposure.js";
 import type { ApprovalBroker } from "./approvals.js";
-import type { AuditClient, AuditLog } from "./audit.js";
+import type { AuditClient, AuditLog, AuditVia } from "./audit.js";
 import type { Decision } from "./decide.js";
 import type { Effect, Policy } from "./policy.js";
 
@@ -42,6 +42,8 @@ export interface EnforceOptions {
    * `decide()`, the approval request, or a grant.
    */
   readonly client?: AuditClient | undefined;
+  /** The sign-in connection and app the call came through. Written to the audit records only. */
+  readonly via?: AuditVia | undefined;
 }
 
 export interface EnforceCall<T> {
@@ -90,7 +92,8 @@ export async function enforceCall<T>(options: EnforceOptions, call: EnforceCall<
     tenant: options.tenantValue ?? null,
     actor: options.actor,
     session: options.session,
-    client: options.client
+    client: options.client,
+    via: options.via
   };
 
   const decision = decide({

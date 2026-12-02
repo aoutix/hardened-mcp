@@ -2,13 +2,17 @@
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { Command } from "commander";
-import { PolicyError, TenantError } from "hmcp-core";
+import { OAuthStore, PolicyError, TenantError } from "hmcp-core";
 import { escapeForDisplay, toSarif, toText } from "hmcp-scanner";
 import { loadGatewayConfig } from "./config.js";
 import { Gateway } from "./gateway.js";
-import { serveHttp } from "./serve-http.js";
+import { checkAuthorizationServerSetup, httpDeploymentOptions, serveHttp, type ServeHttpOptions } from "./serve-http.js";
+import { authorizationServerOptions } from "./authz/options.js";
+import { redirectUriMatcherFor } from "./authz/register.js";
+import { gatewayAuditSink } from "./authz/audit.js";
 import { RuleCommandError, runRuleCommand } from "./rule-cli.js";
 import { ExposureCommandError, runExposureCommand } from "./exposure-cli.js";
+import { ConnectionsCommandError, runConnectionsCommand } from "./connections-cli.js";
 import { PinCommandError, runPinCommand } from "./pin-cli.js";
 import { AdoptCommandError, runAdoptCommand, runRevertCommand } from "./adopt-cli.js";
 import type { Scope } from "./client-config.js";
@@ -59,20 +63,24 @@ program
     (value: string, previous: string[]) => [...previous, value],
     [] as string[]
   )
+  .option("--public-url <url>", "the https address clients reach this gateway at over HTTP (or HMCP_PUBLIC_URL)")
+  .option("--trust-proxy", "believe a reverse proxy's X-Forwarded-* headers when serving over HTTP", false)
   .action(async (options) => {
     await run(async () => {
-      const { gateway, config, policy } = openGateway(options.config as string, {
+      const { gateway, config, policy, base } = openGateway(options.config as string, {
         notify: notifierFor(options.config as string, options.http !== undefined)
       });
       // Before anything else can scroll it away.
       for (const line of gateway.notices()) warn(line);
 
       let serving: Awaited<ReturnType<typeof serveHttp>> | undefined;
+      let signInStore: OAuthStore | undefined;
       let stopping = false;
       const shutdown = async () => {
         if (stopping) return;
         stopping = true;
         if (serving) await serving.close();
+        signInStore?.close();
         await gateway.close();
         process.exit(0);
       };
@@ -107,15 +115,43 @@ program
          * the process list and ends up in shell history.
          */
         const token = process.env["HMCP_GATEWAY_TOKEN"];
-        serving = await serveHttp(gateway, {
+        const deployment = httpDeploymentOptions(
+          { publicUrl: options.publicUrl as string | undefined, trustProxy: options.trustProxy as boolean },
+          process.env
+        );
+        const httpOptions: ServeHttpOptions = {
           port,
           host: options.host as string,
           ...(allowHosts.length > 0 ? { allowedHosts: allowHosts } : {}),
           ...(allowOrigins.length > 0 ? { allowedOrigins: allowOrigins } : {}),
-          ...(token ? { bearerToken: token } : {})
-        });
+          ...(token ? { bearerToken: token } : {}),
+          ...deployment
+        };
+        const authorizationServer = policy.authorization_server;
+        let signIn: Pick<ServeHttpOptions, "routes" | "authenticate"> = {};
+        if (authorizationServer?.enabled === true) {
+          // Every startup refusal first, so a start that will be refused creates no sign-in store.
+          checkAuthorizationServerSetup(gateway, httpOptions);
+          signInStore = OAuthStore.fromConfig(authorizationServer, {
+            cwd: base,
+            redirectUriMatcher: redirectUriMatcherFor(authorizationServer)
+          });
+          signIn = authorizationServerOptions(authorizationServer, httpOptions.publicUrl!, signInStore, {
+            resourceName: config.name,
+            log: warn,
+            trustProxy: deployment.trustProxy,
+            audit: gatewayAuditSink(gateway)
+          });
+        }
+        serving = await serveHttp(gateway, { ...httpOptions, ...signIn });
         warn(`[hmcp-gateway] listening on http://${options.host}:${serving.port}/mcp`);
-        if (policy.tenant?.source.kind === "jwt-verified") {
+        if (authorizationServer?.enabled === true) {
+          warn(
+            `[hmcp-gateway] callers sign in through this gateway's own sign-in page; add ` +
+              `${deployment.publicUrl!.replace(/\/$/, "")}/mcp to claude.ai or ChatGPT as a custom connector, and ` +
+              `make each person a code with: hmcp-gateway connections code --label "<name>"`
+          );
+        } else if (policy.tenant?.source.kind === "jwt-verified") {
           warn(`[hmcp-gateway] callers are authenticated by a verified token (tenant.source)`);
         } else if (token) {
           warn(`[hmcp-gateway] callers must present HMCP_GATEWAY_TOKEN as a bearer token`);
@@ -125,7 +161,7 @@ program
               `allows. Set HMCP_GATEWAY_TOKEN to require a bearer token.`
           );
         }
-        if (options.host !== "127.0.0.1" && allowHosts.length === 0) {
+        if (options.host !== "127.0.0.1" && allowHosts.length === 0 && !deployment.publicUrl) {
           warn(
             `[hmcp-gateway] bound to ${options.host} but no --allow-host was given, so only ` +
               `requests addressed to localhost will be answered. Pass --allow-host <name> for the ` +
@@ -133,6 +169,26 @@ program
           );
         }
       } else {
+        /*
+         * Like every other HTTP-only setting (--host, HMCP_GATEWAY_TOKEN, an
+         * admin block), not a reason to refuse: the same policy file often
+         * serves a hosted gateway and a local stdio one. Said, because over
+         * stdio there is nowhere to serve a sign-in page from.
+         */
+        if (policy.authorization_server?.enabled === true) {
+          warn(
+            `[hmcp-gateway] authorization_server is on in the policy, but this gateway is serving over stdio, ` +
+              `where there is no sign-in to offer, so it is ignored.`
+          );
+        }
+        // The flags only: HMCP_PUBLIC_URL may be exported for a hosted gateway on the same machine.
+        const httpOnly = [
+          options.publicUrl !== undefined ? "--public-url" : undefined,
+          options.trustProxy === true ? "--trust-proxy" : undefined
+        ].filter((name): name is string => name !== undefined);
+        if (httpOnly.length > 0) {
+          warn(`[hmcp-gateway] ignored over stdio, which serves no HTTP: ${httpOnly.join(", ")}`);
+        }
         await gateway.start();
         /*
          * Over stdio the app is the only client, and when it goes -- quit, or
@@ -356,6 +412,72 @@ exposure
   .option("--tenant <id>", "whose switch to flip")
   .option("--force", "do not connect upstreams to check the tool name", false)
   .action(exposureAction("on"));
+
+/*
+ * The operator's side of the gateway's own sign-in: connect codes for people
+ * adding this gateway to claude.ai or ChatGPT, and the connections they made.
+ */
+const connections = program
+  .command("connections")
+  .description("Make connect codes for the gateway's own sign-in, and list or revoke the connections made with them.");
+
+connections
+  .command("code")
+  .description("Make a one-time code a person types when they add this gateway to claude.ai or ChatGPT.")
+  .option("-c, --config <file>", "gateway config", "gateway.yaml")
+  .requiredOption("--label <name>", "what to call this connection, such as \"Asha's laptop\"")
+  .option("--actor <person>", "who it is for, as the audit log will name them (default: the label)")
+  .option("--public-url <url>", "the gateway's https address, to print the URL to paste (or HMCP_PUBLIC_URL)")
+  .option("--json", "emit JSON", false)
+  .action(async (options: Record<string, unknown>) => {
+    await run(async () => {
+      runConnectionsCommand({
+        config: options["config"] as string,
+        action: "code",
+        label: options["label"] as string,
+        actor: options["actor"] as string | undefined,
+        publicUrl: httpDeploymentOptions({ publicUrl: options["publicUrl"] as string | undefined }, process.env).publicUrl,
+        json: options["json"] as boolean,
+        write: log
+      });
+    });
+  });
+
+connections
+  .command("list")
+  .description("Show the live connections: who, which app, and when each was last used.")
+  .option("-c, --config <file>", "gateway config", "gateway.yaml")
+  .option("--revoked", "include revoked connections", false)
+  .option("--json", "emit JSON", false)
+  .action(async (options: Record<string, unknown>) => {
+    await run(async () => {
+      runConnectionsCommand({
+        config: options["config"] as string,
+        action: "list",
+        includeRevoked: options["revoked"] as boolean,
+        json: options["json"] as boolean,
+        write: log
+      });
+    });
+  });
+
+connections
+  .command("revoke")
+  .argument("[id]", "the connection to end, from `connections list`")
+  .description("End a connection now: its tokens stop working on their next use. --all ends every one.")
+  .option("-c, --config <file>", "gateway config", "gateway.yaml")
+  .option("--all", "end every connection, unused connect code and open sign-in page", false)
+  .action(async (id: string | undefined, options: Record<string, unknown>) => {
+    await run(async () => {
+      runConnectionsCommand({
+        config: options["config"] as string,
+        action: "revoke",
+        id,
+        all: options["all"] as boolean,
+        write: log
+      });
+    });
+  });
 
 /*
  * The terminal half of the console's per-tool rule dialog.
@@ -696,6 +818,7 @@ async function run(fn: () => Promise<void>): Promise<void> {
       err instanceof AdoptCommandError ||
       err instanceof RuleCommandError ||
       err instanceof PinCommandError ||
+      err instanceof ConnectionsCommandError ||
       err instanceof GuardInstallError
     ) {
       warn(`error: ${err.message}`);

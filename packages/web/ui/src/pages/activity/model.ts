@@ -184,11 +184,13 @@ const EVENTS: Record<string, { title: string; icon: IconName }> = {
  * not an object, so a name like "constructor" is not looked up on a prototype.
  *
  * `claude-ai` is "Claude", not "Claude Desktop": Claude on the web and on a
- * phone may connect under the same name.
+ * phone may connect under the same name. `claude-code` is also what claude.ai's
+ * custom connectors report when they call a gateway (seen in a live test,
+ * December 2026), so it names both.
  */
 const KNOWN_APPS: ReadonlyMap<string, string> = new Map([
   ["claude-ai", "Claude"],
-  ["claude-code", "Claude Code"]
+  ["claude-code", "Claude Code or a claude.ai connector"]
 ]);
 
 /**

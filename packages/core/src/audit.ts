@@ -72,6 +72,45 @@ export function cleanClientInfo(raw: unknown): AuditClient | undefined {
   return version === undefined ? { name } : { name, version };
 }
 
+/**
+ * How a call reached the gateway when the caller signed in through the
+ * gateway's own sign-in (its OAuth authorization server): which connection
+ * the token belongs to, which app it was issued to, and the name the
+ * connection was given (often the device or app, such as "Asha's laptop").
+ *
+ * Unlike `client`, these come from the gateway's own token store, not from
+ * anything the app said about itself.
+ */
+export interface AuditVia {
+  readonly connection: string;
+  readonly client_id: string;
+  /** Absent when the connection was given no name. */
+  readonly label?: string;
+}
+
+/** The longest connection id kept; the store makes them far shorter. */
+const MAX_VIA_CONNECTION = 64;
+/** The longest app id kept: a metadata-document app is named by an https URL. */
+const MAX_VIA_CLIENT_ID = 2048;
+/** The longest connection name kept, as for an app's name. */
+const MAX_VIA_LABEL = 100;
+
+/**
+ * The `via` field for a record, or undefined unless `connection` and
+ * `client_id` are non-empty strings. Control and format characters are
+ * removed and each value is capped, so a stored value can never break a line
+ * of the log. A `label` that is empty afterwards is left out.
+ */
+export function cleanVia(raw: unknown): AuditVia | undefined {
+  if (raw === null || typeof raw !== "object") return undefined;
+  const given = raw as { connection?: unknown; client_id?: unknown; label?: unknown };
+  const connection = cleanClientText(given.connection, MAX_VIA_CONNECTION);
+  const client_id = cleanClientText(given.client_id, MAX_VIA_CLIENT_ID);
+  if (connection === undefined || client_id === undefined) return undefined;
+  const label = cleanClientText(given.label, MAX_VIA_LABEL);
+  return label === undefined ? { connection, client_id } : { connection, client_id, label };
+}
+
 export interface AuditRecord {
   readonly ts: string;
   readonly seq: number;
@@ -87,6 +126,12 @@ export interface AuditRecord {
    * drops `undefined`, so those records hash to what they always did.
    */
   readonly client?: AuditClient;
+  /**
+   * The sign-in connection and app a call came through, when the caller used
+   * the gateway's own sign-in. See `AuditVia`. Absent otherwise, and on every
+   * record written before this field existed, which therefore still verify.
+   */
+  readonly via?: AuditVia;
   readonly tool: string;
   readonly effect: Effect | null;
   readonly decision: DecisionKind;
@@ -157,6 +202,8 @@ export interface AuditEntry {
   readonly component?: string;
   /** The app that made the call, as it reports itself. Cleaned again on write. */
   readonly client?: AuditClient | undefined;
+  /** The sign-in connection and app the call came through. Cleaned on write. */
+  readonly via?: AuditVia | undefined;
 }
 
 function computeHash(record: Omit<AuditRecord, "hash">): string {
@@ -277,6 +324,7 @@ export class AuditLog {
 
       const args = entry.args_redacted;
       const client = cleanClientInfo(entry.client);
+      const via = cleanVia(entry.via);
       const unhashed: Omit<AuditRecord, "hash"> = {
         ts: new Date().toISOString(),
         seq,
@@ -285,6 +333,7 @@ export class AuditLog {
         session: entry.session ?? this.session,
         component: entry.component ?? this.component,
         ...(client ? { client } : {}),
+        ...(via ? { via } : {}),
         tool: entry.tool,
         effect: entry.effect ?? null,
         decision: entry.decision,

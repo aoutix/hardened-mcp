@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { Command } from "commander";
 import { StoreNotFound, storeAt } from "./store.js";
 import { NotADatabase } from "hmcp-core";
-import { describePending, scopeLabel, describeAuditRecord } from "./render.js";
+import { describePending, scopeLabel, describeAuditRecord, describeAuthorizationServer } from "./render.js";
 import { escapeForDisplay } from "hmcp-scanner";
 import { parse as parseYaml } from "yaml";
 import {
@@ -408,6 +408,7 @@ program
       log(
         `tenant:         ${policy.tenant ? `${policy.tenant.field} from ${policy.tenant.source.kind}` : "not configured"}`
       );
+      for (const line of describeAuthorizationServer(policy)) log(line);
       log(`egress allow:   ${policy.egress.allow.length > 0 ? policy.egress.allow.join(", ") : "(nothing)"}`);
       log(`egress methods: ${policy.egress.methods.join(", ")}`);
       log(`body cap:       ${policy.egress.max_body_bytes} bytes`);

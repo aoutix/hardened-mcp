@@ -110,7 +110,7 @@ describe("the app's name in Activity", () => {
   it("says 'Your AI app' with the app's claim in brackets, and an older record as 'Your AI app' alone", () => {
     const page = text(inPage(h(ActivityPage)));
     expect(page).toContain("· Your AI app (calls itself Claude) ");
-    expect(page).toContain("· Your AI app (calls itself Claude Code) ");
+    expect(page).toContain("· Your AI app (calls itself Claude Code or a claude.ai connector) ");
     // A name with no friendly form is quoted as the app sent it.
     expect(page).toContain('· Your AI app (calls itself "some-new-app") ');
     // The record from before apps were named.
@@ -153,7 +153,7 @@ describe("appLabel and appAsReported", () => {
   it("maps the names known to belong to an app", () => {
     // Not "Claude Desktop": Claude on the web and on a phone may send the same name.
     expect(appLabel({ name: "claude-ai" })).toBe("Claude");
-    expect(appLabel({ name: "claude-code" })).toBe("Claude Code");
+    expect(appLabel({ name: "claude-code" })).toBe("Claude Code or a claude.ai connector");
   });
 
   it("shows any other name as sent, and nothing at all for none", () => {
@@ -166,7 +166,7 @@ describe("appLabel and appAsReported", () => {
 
   it("gives the friendly name and exactly what was sent, without repeating a name", () => {
     expect(appAsReported({ name: "claude-ai", version: "0.12.3" })).toBe("Claude — claude-ai 0.12.3");
-    expect(appAsReported({ name: "claude-code" })).toBe("Claude Code — claude-code");
+    expect(appAsReported({ name: "claude-code" })).toBe("Claude Code or a claude.ai connector — claude-code");
     expect(appAsReported({ name: "some-new-app", version: "1.0" })).toBe("some-new-app 1.0");
     expect(appAsReported(undefined)).toBeNull();
   });

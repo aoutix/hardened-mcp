@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { resolve, isAbsolute } from "node:path";
 import { parseArgPath } from "./argpath.js";
+import { isIP } from "node:net";
+import { isIpLiteral } from "./ip.js";
 
 /**
  * What a tool does to the world. Classification drives every default: a tool
@@ -226,6 +228,231 @@ export const AdminConfigSchema = z
   .strict();
 export type AdminConfig = z.infer<typeof AdminConfigSchema>;
 
+/** The hosts a redirect may use plain http on: this machine only. */
+const LOOPBACK_REDIRECT_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+/**
+ * True when a URL's text carries a user name or password, an empty one
+ * included: `https://@x` has none by the parser's account, but the "@" is
+ * still there for anything else that reads the text. A backslash ends the
+ * authority, as it does for the parser.
+ */
+export function hasUserInfo(raw: string): boolean {
+  return /^[a-z][a-z0-9+.-]*:[/\\]*[^/\\?#]*@/i.test(raw);
+}
+
+/** Why a redirect URI is unusable, or undefined when it is fine. */
+function redirectUriProblem(raw: string): string | undefined {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return "is not an absolute URL";
+  }
+  // Checked on the text: `new URL("https://x/#").hash` is empty, but a client
+  // would still send the "#".
+  if (raw.includes("#")) return "has a fragment (#...); a redirect URI may not carry one";
+  if (url.protocol !== "https:" && url.protocol !== "http:") return `uses ${url.protocol} where https: is required`;
+  if (url.username !== "" || url.password !== "" || hasUserInfo(raw)) return "carries a user name or password";
+  if (url.hostname.includes("*")) return "has a wildcard in its host; name each address exactly";
+  /*
+   * Redirect URIs are compared as exact strings later, so the one written
+   * here must be the one a parser produces: otherwise `HTTP://LOCALHOST`,
+   * `127.1`, `/a/%2e%2e/b`, a backslash or a trailing space would each be
+   * read one way here and another way by whoever compares or follows it.
+   */
+  if (url.href !== raw) return `is not written the way it will be compared; write it as ${url.href}`;
+  if (url.protocol === "http:" && !LOOPBACK_REDIRECT_HOSTS.has(url.hostname)) {
+    return "uses http on a host other than this machine; use https, or http only on localhost, 127.0.0.1 or [::1]";
+  }
+  return undefined;
+}
+
+const RedirectUriSchema = z.string().superRefine((raw, ctx) => {
+  const problem = redirectUriProblem(raw);
+  if (problem) ctx.addIssue({ code: "custom", message: `redirect URI ${JSON.stringify(raw)} ${problem}` });
+});
+
+/** Lower-case DNS labels joined by dots, at most 253 characters. */
+const DNS_NAME = /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/;
+
+/** Why a host is not a plain DNS name, or undefined when it is one. */
+function dnsNameProblem(raw: string): string | undefined {
+  if (raw.includes("://")) return "has a scheme; give the bare host name, such as claude.ai";
+  if (raw.includes("*")) return "has a wildcard; name each host exactly";
+  // Before the port check, because an IPv6 address is full of colons.
+  if (raw.startsWith("[") || isIpLiteral(raw)) return "is an IP address; give a DNS name";
+  if (raw.includes(":")) return "has a port; give the bare host name";
+  if (!DNS_NAME.test(raw)) return "is not a plain DNS name (lower-case letters, digits, hyphens and dots)";
+  // A name whose last label is all digits is read as an IPv4 address by URL parsers.
+  if (/^\d+$/.test(raw.slice(raw.lastIndexOf(".") + 1))) return "is an IP address; give a DNS name";
+  if (!raw.includes(".")) return "is a single-label name, which only a local network resolves; give a public DNS name";
+  /*
+   * Names only a private network resolves: the reserved ones (RFC 6761
+   * `.localhost`, RFC 6762 `.local`, RFC 8375 `home.arpa`, ICANN's
+   * `.internal`) and the two that home and office routers hand out by habit.
+   */
+  if (/(?:^|\.)(?:localhost|local|internal|home\.arpa|lan|corp)$/.test(raw)) {
+    return "is a local-network name; give a public DNS name";
+  }
+  return undefined;
+}
+
+const DnsNameSchema = z.string().superRefine((raw, ctx) => {
+  const problem = dnsNameProblem(raw);
+  if (problem) ctx.addIssue({ code: "custom", message: `host ${JSON.stringify(raw)} ${problem}` });
+});
+
+/** Where the AI apps this is built for send a person back after sign-in. */
+export const DEFAULT_AUTHORIZATION_REDIRECT_URIS: readonly string[] = [
+  "https://claude.ai/api/mcp/auth_callback",
+  "https://claude.com/api/mcp/auth_callback",
+  "https://chatgpt.com/connector_platform_oauth_redirect"
+];
+
+/**
+ * Hosts a client metadata document may be fetched from, by default.
+ *
+ * The name checks above keep obviously local names out of the list; they do
+ * not make a fetch safe. Whatever fetches these documents must still refuse
+ * a private, loopback or link-local address after the DNS lookup (through the
+ * egress guard), since a public name can resolve to anything.
+ */
+export const DEFAULT_CIMD_ALLOW_HOSTS: readonly string[] = ["claude.ai", "claude.com", "chatgpt.com"];
+
+const DcrConfigSchema = z
+  .object({
+    /** Dynamic client registration: a client may register itself. */
+    enabled: z.boolean().default(true),
+    /** Registered clients that have never finished a sign-in, kept at most. */
+    max_unused_clients: z.number().int().positive().default(500)
+  })
+  .strict();
+
+const CimdConfigSchema = z
+  .object({
+    /** Client ID metadata documents: a client is named by a URL it serves. */
+    enabled: z.boolean().default(true),
+    /** The only hosts such a document is fetched from. */
+    allow_hosts: z.array(DnsNameSchema).default(() => [...DEFAULT_CIMD_ALLOW_HOSTS])
+  })
+  .strict();
+
+/** One per-caller rate limit: at most `limit` requests per `window_seconds`. */
+const RateLimitSchema = z
+  .object({
+    limit: z.number().int().min(1).max(100_000),
+    window_seconds: z.number().int().min(1).max(86_400)
+  })
+  .strict();
+
+/**
+ * The per-caller rate limits on the authorization server's endpoints. Each
+ * process counts on its own, in memory.
+ *
+ * Registration is counted per address, and the AI apps this is for register
+ * from their own servers: everyone using one app arrives from that app's few
+ * outbound addresses. So its default is generous; it is there to stop a
+ * flood, not to meter.
+ */
+const AuthorizationRateLimitsSchema = z
+  .object({
+    /** POST /oauth/token, per confidential app; per app and address for a public one. */
+    token_per_client: RateLimitSchema.default({ limit: 60, window_seconds: 60 }),
+    /** POST /oauth/token, per caller address. */
+    token_per_ip: RateLimitSchema.default({ limit: 120, window_seconds: 60 }),
+    /** POST /oauth/register, per caller address. */
+    register_per_ip: RateLimitSchema.default({ limit: 60, window_seconds: 3600 }),
+    /** POST /oauth/revoke, per caller address. */
+    revoke_per_ip: RateLimitSchema.default({ limit: 60, window_seconds: 60 }),
+    /**
+     * GET /oauth/authorize, the sign-in page, per caller address: a person's
+     * browser, not an app's servers. Each one opens a sign-in, so it is
+     * lower than the form's limit.
+     */
+    authorize_per_ip: RateLimitSchema.default({ limit: 20, window_seconds: 60 }),
+    /** POST /oauth/authorize/decision, the sign-in page's form, per caller address. */
+    decision_per_ip: RateLimitSchema.default({ limit: 60, window_seconds: 60 })
+  })
+  .strict();
+
+/** Why a trusted-proxy entry is unusable, or undefined: an IP address, or one in CIDR form. */
+function proxyEntryProblem(raw: string): string | undefined {
+  const slash = raw.indexOf("/");
+  const address = slash === -1 ? raw : raw.slice(0, slash);
+  const family = isIP(address);
+  if (family === 0) return "is not an IP address or CIDR range, such as 10.0.0.5 or 10.0.0.0/8";
+  if (slash === -1) return undefined;
+  const bits = raw.slice(slash + 1);
+  const max = family === 4 ? 32 : 128;
+  if (!/^\d{1,3}$/.test(bits) || Number(bits) > max) return `has a prefix length that is not 0 to ${max}`;
+  return undefined;
+}
+
+const TrustedProxySchema = z.string().superRefine((raw, ctx) => {
+  const problem = proxyEntryProblem(raw);
+  if (problem) ctx.addIssue({ code: "custom", message: `trusted proxy ${JSON.stringify(raw)} ${problem}` });
+});
+
+/**
+ * The gateway's own OAuth authorization server, so an AI app can connect to
+ * it as a connector and a person signs in once.
+ *
+ * Absent means off, and changes nothing. Present, every field below has a
+ * default, `enabled` included: writing the block is asking for it, and
+ * `enabled: false` is how to keep the block and switch it off.
+ *
+ * Read once, at startup. A reload that changes it is refused like any other
+ * field outside `LIVE_POLICY_FIELDS`.
+ */
+export const AuthorizationServerConfigSchema = z
+  .object({
+    enabled: z.boolean().default(true),
+    /** Where clients, sign-ins and tokens are kept. */
+    store_path: z.string().min(1).default("~/.hmcp/oauth-server.sqlite"),
+    /** How a person proves who they are. Only `connect-code` exists so far. */
+    sign_in: z.enum(["connect-code"]).default("connect-code"),
+    /** The only places a person is sent back to after signing in. */
+    redirect_uris: z.array(RedirectUriSchema).default(() => [...DEFAULT_AUTHORIZATION_REDIRECT_URIS]),
+    /** Also accept any http redirect to this machine, for a desktop client. */
+    allow_loopback_redirects: z.boolean().default(false),
+    dcr: DcrConfigSchema.default(() => DcrConfigSchema.parse({})),
+    cimd: CimdConfigSchema.default(() => CimdConfigSchema.parse({})),
+    /** How long one access token works. */
+    access_token_seconds: z.number().int().min(300).max(86_400).default(3600),
+    /** A connection unused for this long has to sign in again. */
+    refresh_idle_days: z.number().int().min(1).max(90).default(30),
+    /** A connection has to sign in again after this long, used or not. */
+    connection_max_days: z.number().int().min(1).max(365).default(90),
+    rate_limits: AuthorizationRateLimitsSchema.default(() => AuthorizationRateLimitsSchema.parse({})),
+    /**
+     * Sign-in pages one caller address (an IPv6 /64) may have open at once.
+     * The store also caps open pages overall (1000), and without this one
+     * caller could take all of them and lock everyone else out.
+     */
+    max_open_sign_ins_per_ip: z.number().int().min(1).max(1000).default(10),
+    /**
+     * With --trust-proxy, the reverse proxies whose `X-Forwarded-For` is
+     * believed. IP addresses or CIDR ranges. Empty (the default), any peer on
+     * loopback or a private network is believed: the whole private network is
+     * trusted. Non-empty, only these and loopback are.
+     */
+    trusted_proxies: z.array(TrustedProxySchema).default([])
+  })
+  .strict()
+  .superRefine((as, ctx) => {
+    if (as.refresh_idle_days > as.connection_max_days) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["refresh_idle_days"],
+        message:
+          `refresh_idle_days (${as.refresh_idle_days}) is longer than connection_max_days ` +
+          `(${as.connection_max_days}), so it could never apply; make it the same or shorter`
+      });
+    }
+  });
+export type AuthorizationServerConfig = z.infer<typeof AuthorizationServerConfigSchema>;
+
 export const TenantSourceSchema = z.union([
   z.object({ kind: z.literal("env"), name: z.string().min(1) }).strict(),
   z.object({ kind: z.literal("header"), name: z.string().min(1) }).strict(),
@@ -372,6 +599,7 @@ export const PolicySchema = z
     rules: z.array(RuleSchema).default([]),
     tenant: TenantConfigSchema.optional(),
     admin: AdminConfigSchema.optional(),
+    authorization_server: AuthorizationServerConfigSchema.optional(),
     egress: EgressConfigSchema.default(() => EgressConfigSchema.parse({})),
     approvals: ApprovalsConfigSchema.default(() => ApprovalsConfigSchema.parse({})),
     audit: AuditConfigSchema.default(() => AuditConfigSchema.parse({})),
