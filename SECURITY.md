@@ -80,15 +80,12 @@ said what is wrong with it is asking to be taken on faith.
 
 ## Acknowledgements
 
-People who have reported findings or reviewed this codebase, with their
+People who have reviewed this codebase or reported findings, with their
 permission:
 
 - **Ahmed Khan** ([@genossecurity](https://github.com/genossecurity), Genos
-  Security Corporation) — an external review of all five packages, the CI
-  workflows and the example configurations, sent privately on 8 December 2026.
-  It raised thirteen findings: none critical or high, four medium, five low and
-  four informational. Several are behaviours this file already names as not
-  vulnerabilities, and those are unchanged; the rest are being worked through.
+  Security Corporation) — an external review of the packages, the CI workflows
+  and the example configurations, carried out in December 2026.
 
 If you report something and want credit here, say so — the default is that a
 reporter is not named.
