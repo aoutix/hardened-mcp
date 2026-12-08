@@ -77,3 +77,15 @@ Pre-1.0: fixes go onto the latest minor version only. There are no backports.
 done about it, including the issues that are still open and why. It is
 published for the same reason this file exists: a security tool that has never
 said what is wrong with it is asking to be taken on faith.
+
+## Acknowledgements
+
+People who have reviewed this codebase or reported findings, with their
+permission:
+
+- **Ahmed Khan** ([@genossecurity](https://github.com/genossecurity), Genos
+  Security Corporation) — an external review of the packages, the CI workflows
+  and the example configurations, carried out in December 2026.
+
+If you report something and want credit here, say so — the default is that a
+reporter is not named.
